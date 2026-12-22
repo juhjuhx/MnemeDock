@@ -12,6 +12,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager, closing
 
+import policy
+
 
 def pack(data):
     return json.dumps(data, ensure_ascii=False, sort_keys=True)
@@ -209,10 +211,13 @@ def history(topic):
                  created=r[2]) for r in reversed(rows)]
 
 
-def ask(topic, token, question):
+def ask(topic, token, question, grant_id=None):
     if not (0 < len(topic.strip()) <= 80 and 0 < len(question.strip()) <= 16000
             and re.fullmatch('[0-9a-f]{32}', token)):
         raise ValueError
+    if grant_id is not None:
+        policy.DEFAULT_POLICY.check(
+            grant_id, 'chat', policy.DATA_PRIVATE, 'localhost:8435')
     with ledger() as db:
         db.execute('BEGIN IMMEDIATE')
         previous = db.execute('SELECT topic, question, result FROM turns WHERE id=?',
@@ -329,7 +334,8 @@ class UI(BaseHTTPRequestHandler):
             elif op=='assess':
                 result=assess(obj['repo'],obj['number'],obj['head'],obj['snapshot'])
             elif op=='ask':
-                result=ask(obj['topic'],obj['id'],obj['question'])
+                result=ask(obj['topic'],obj['id'],obj['question'],
+                           obj.get('grant_id'))
             elif op=='history':
                 result=history(obj['topic'])
             elif op=='topics':
