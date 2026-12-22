@@ -3,7 +3,7 @@
   "repo": "juhjuhx/MnemeDock",
   "control_branch": "ptc/control",
   "target_branch": "main",
-  "generation": 1,
+  "generation": 2,
   "tasks": [
     {
       "id": "mobile-hub",
@@ -15,7 +15,7 @@
       "packet_commit": "c0ec6ef86e6ea141d67c8a9e441cc37054eafec5",
       "priority": "P0",
       "kind": "BUILD",
-      "state": "RESERVED",
+      "state": "PUBLICATION_UNKNOWN",
       "attempt": 0,
       "depends_on": [],
       "read_paths": [
@@ -63,7 +63,9 @@
         "mneme:single-operator"
       ],
       "manifest_sha256": "e9081861475f2d10a987f065a9ec54a81c80f75754ee7e432aa2d3e32dc8dd7b",
-      "lease": "deca647ec6165359f2da897fb90e0df4c05bddd99160676fb4eb07c3b247b1b9"
+      "lease": "deca647ec6165359f2da897fb90e0df4c05bddd99160676fb4eb07c3b247b1b9",
+      "publication_intent": "https://github.com/juhjuhx/MnemeDock/pull/1",
+      "publication_operation": "e51a80e27b73f7f80bbc98a0dad553d8eaf26f5497e750a013c184ffcdd57177"
     }
   ]
 }
