@@ -12,6 +12,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager, closing
 
+import capabilities as cap_mod
 import ledger as ledger_mod
 import policy
 
@@ -461,6 +462,9 @@ class UI(BaseHTTPRequestHandler):
                 result=preview(obj['job_id'])
             elif op=='approve':
                 result=approve(obj['job_id'], obj['digest'], obj['challenge'])
+            elif op=='capabilities':
+                result=dict(search=cap_mod.search_enabled().__dict__,
+                            image=cap_mod.image_enabled().__dict__)
             elif op=='events':
                 result=events(obj['grant_id'], obj.get('after_seq', 0))
             elif op=='cancel':
