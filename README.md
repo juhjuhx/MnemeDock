@@ -65,3 +65,17 @@ python3 /path/to/MnemeDock/hub.py --report JOB_ID SESSION_UUID
 ## 授權
 
 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) · LicenseRef-MITNC-1.0 · [條文來源](https://github.com/the-shop/mitnc)。原始碼公開，適用第 2 節的排除條款。
+
+## R3 開發分支
+
+[PR #1](https://github.com/juhjuhx/MnemeDock/pull/1) · [完整工作指令](docs/ptc/START.md) · [計畫與接口](docs/ptc/PLAN.md) · [調查與比較](docs/ptc/RESEARCH.md) · [T00–T11](docs/ptc/queue.json)
+
+聊天使用 MAGPIE_MODEL。模型審查現在另需 MAGPIE_REVIEW_MODEL 和 DOCK_ALLOW_REVIEW=yes，未設時不再沿用聊天模型。直連施工使用 MAGPIE_BUILD_MODEL。這三個設定都填閘道模型 ID，例如已存在的 group/chat、group/review、group/build。群組成員須另在 Magpie 核對，頁面只顯示設定。直連模式需已配置 OpenCode 的 magpie provider，使用主機隔離帳號，在獨立 dock/ 分支執行以下指令，與 --launch 二選一。
+
+```sh
+python3 /path/to/MnemeDock/hub.py --direct JOB_ID
+```
+
+執行前人工確認 ID。直連最多等待 1800 秒。逾時或非零要先檢查工作區和背景 session，禁止重送。直連不適用 --report。程式沒有提供 OS 沙箱或硬性費用上限。不要在持有私人資料或生產憑證的帳號上跑不可信任工單。
+
+開發 MnemeDock 本身的 OpenCode 接單另用 python3 pickup.py --check 與 python3 pickup.py，限本次 PR 起始版本和指定單一工作機。它會用已登入的 gh 核對 GitHub，只允許同一 Git 目錄領取一次，不能防止另一台電腦同時啟動。中斷時先對帳。不要在多台電腦同時執行。這不是手機日常派工指令。
