@@ -1,0 +1,12 @@
+{
+  "packet_id": "mobile-hub",
+  "revision": 3,
+  "base_sha": "149804787eb14826fb5aa0423f9a676f1a01dfe4",
+  "head_sha": "364813e9233dfaf74d5334a72ce0842e97b14713",
+  "files": {
+    "PLAN.md": "50e7b501bec72453be4ab15f1de8fd9518e18660caea2cf1d2dcb106085b7c0a",
+    "RESEARCH.md": "0e49c9ccb96d37bbce02269abdd9f0dae2573374276b5f21d6350716feb6ce41",
+    "queue.json": "a3f3d4d30ce22399c5f4e4b59f744d41dd8df15867043c5eb56c8f9d16b1c6ae",
+    "START.md": "84294f21cf5265ee237da0eee5eb075709ce88e33cb8b3fed30cd168e3ab8c09"
+  }
+}
