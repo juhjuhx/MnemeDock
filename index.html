@@ -1,0 +1,61 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MnemeDock</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#193931;font:16px/1.6 system-ui}main{max-width:760px;margin:auto;padding:24px 16px}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:4px}header{margin:8px 0 20px}b{font-size:24px;letter-spacing:-1px}
+small{color:#557268}button,input,textarea{font:inherit;padding:11px;border-radius:12px;border:1px solid #cdd8cc;min-width:0}
+button{cursor:pointer;background:#12594b;color:white}button:disabled{opacity:.5}input,textarea{display:block;width:100%;margin:9px 0;background:#fffefa}
+nav{border-bottom:1px solid #ccd6ca;margin:18px 0}nav button{padding:10px 4px;flex:1;background:none;color:inherit;border:0;border-radius:0;white-space:nowrap}
+nav .on{box-shadow:inset 0 -3px #12594b;font-weight:bold}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.7 system-ui;background:white;border-radius:15px;padding:16px}pre:empty{display:none}
+form button{width:100%}p{font-size:14px}textarea{resize:vertical}i{color:#cd632b} [hidden]{display:none}
+</style>
+<main><header><b><i>◩</i> MnemeDock</b><small>私人工作台</small></header>
+<input id="key" type="password" placeholder="本機啟動時顯示的登入碼" autocomplete="off">
+<nav></nav><p id="tip"></p><pre aria-live="polite"></pre>
+<form><input id="repo" placeholder="owner/repo"><input id="pr" type="number" min="1" placeholder="PR 編號">
+<input id="sha" placeholder="完整 base SHA"><textarea rows="3" placeholder="輸入內容"></textarea>
+<button>送出</button></form><p id="note"></p></main>
+<script>
+const el=s=>document.querySelector(s), tabs=[
+['聊天','chat','僅傳送本頁對話給 Magpie。模型可能在雲端，請勿貼上私密資料。','傳送'],
+['記憶','memory','用關鍵字查本機索引。查詢和結果只在這個分頁顯示。','查詢'],
+['PR','review','唯讀取得指定 repo 的差異與檢查紀錄。內容可能截短，仍需人工審查。','取得證據'],
+['草稿','draft','輸入目標和範圍。建立後請在隔離的主機工作區確認派工。','儲存工單'],
+['工單','jobs','列出最近 30 張工單。啟動回覆不代表工作完成。','重新整理']]
+let tab=0,historyList=[],busy=false
+const out=el('pre'), q=el('textarea'), btn=el('form button')
+function select(i){
+ if(busy)return
+ tab=i
+ el('#tip').textContent=tabs[i][2];btn.textContent=tabs[i][3]
+ el('#repo').hidden=![2,3].includes(i);el('#pr').hidden=i!==2;el('#sha').hidden=i!==3
+ q.hidden=i===2||i===4;q.value='';el('#note').textContent=''
+ out.textContent=i===0?historyList.map(x=>x.content).join('\n\n'):''
+ el('nav').childNodes.forEach((b,j)=>b.className=j===i?'on':'')
+}
+tabs.forEach(([name],i)=>{let b=document.createElement('button');b.textContent=name;b.onclick=()=>select(i);el('nav').append(b)})
+select(0)
+el('form').onsubmit=async e=>{
+ e.preventDefault();if(busy)return
+ busy=btn.disabled=true
+ const text=q.value.trim(),repo=el('#repo').value.trim()
+ const msgs=[...historyList.slice(-20),{role:'user',content:text}]
+ const params=[{messages:msgs},{q:text},{repo,number:+el('#pr').value},{repo,sha:el('#sha').value.trim(),goal:text},{}]
+ el('#note').textContent='處理中…'
+ try{
+ const r=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op:tabs[tab][1],...params[tab]})})
+ if(!r.ok)throw Error()
+ const data=await r.json()
+ el('#note').textContent=''
+ if(tab===0&&typeof data.answer==='string'){
+ historyList=[...msgs,{role:'assistant',content:data.answer}]
+ selectChat()
+ q.value='';el('#note').textContent='模型 '+(data.model||'未知')+' · token '+(data.usage?.total_tokens??'未知')
+ }else out.textContent=JSON.stringify(data,null,2)
+ }catch{el('#note').textContent='連線失敗，請確認登入碼和隧道。'}
+ finally{busy=btn.disabled=false}
+}
+function selectChat(){out.textContent=historyList.map(m=>(m.role==='user'?'我  ':'助理  ')+m.content).join('\n\n')}
+</script></html>
