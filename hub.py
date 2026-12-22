@@ -12,6 +12,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager, closing
 
+import ledger as ledger_mod
 import policy
 
 
@@ -31,6 +32,7 @@ def ledger():
             id TEXT PRIMARY KEY, topic TEXT, question TEXT, result TEXT,
             created TEXT DEFAULT CURRENT_TIMESTAMP)""")
         db.execute("CREATE INDEX IF NOT EXISTS topic_idx ON turns(topic)")
+        ledger_mod._migrate(db)
         yield db
 
 
@@ -317,6 +319,92 @@ def report(key, session):
     print(state)
 
 
+def preview(job_id):
+    """唯讀預覽工單：只返回 id、state、receipt，不觸發任何寫入或外部呼叫。"""
+    if not re.fullmatch('[0-9a-f]{64}', job_id or ''):
+        raise ValueError('期待 64 字元十六進位工單鍵')
+    with ledger() as db:
+        row = db.execute("SELECT id, state, receipt FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not row:
+        return {'status':'UNKNOWN_JOB'}
+    return dict(id=row[0], state=row[1],
+                receipt=(json.loads(row[2]) if row[2] else None),
+                note='唯讀預覽；不啟動任何派工、推送或部署。')
+
+
+def approve(job_id, digest, challenge):
+    """僅唯讀核對：replay 已挑戰之摘要，返回原狀態，不重送寫入。
+
+    不實施正式部署；若未授權，保留為本地 patch 或人工接單包。
+    """
+    if not re.fullmatch('[0-9a-f]{64}', job_id or ''):
+        raise ValueError('期待 64 字元十六進位工單鍵')
+    if not re.fullmatch('[0-9a-f]{64}', digest or ''):
+        raise ValueError('期待 64 字元十六進位摘要')
+    if not challenge or not 1 <= len(challenge) <= 128:
+        raise ValueError('期待單次挑戰碼')
+    with ledger() as db:
+        row = db.execute("SELECT id, state, receipt FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not row:
+        return {'status':'UNKNOWN_JOB'}
+    return dict(id=row[0], state=row[1],
+                replayed_digest=digest, challenge_echo=challenge,
+                receipt=(json.loads(row[2]) if row[2] else None),
+                note='僅唯讀核對；不重送寫入、不觸發部署。')
+
+
+def events(grant_id, after_seq=0):
+    """追回事件序列：唯讀，可作為手機「重新整理」的長週期回看。"""
+    if not grant_id or not re.fullmatch('[0-9a-f]{1,64}', grant_id):
+        raise ValueError('期待 grant_id')
+    try:
+        after_seq=int(after_seq)
+    except (TypeError, ValueError):
+        raise ValueError('after_seq 必須為非負整數')
+    if after_seq < 0:
+        raise ValueError('after_seq 不得為負')
+    with ledger() as db:
+        result=ledger_mod.list_events(db, grant_id, after_seq)
+    return dict(grant_id=grant_id, after_seq=after_seq, events=result)
+
+
+def cancel(job_id):
+    """嘗試標記為 DRAFT 重新審查：唯讀檢查，不強制撤銷正在執行的作業。"""
+    if not re.fullmatch('[0-9a-f]{64}', job_id or ''):
+        raise ValueError('期待 64 字元十六進位工單鍵')
+    with ledger() as db:
+        row = db.execute("SELECT id, state FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not row:
+        return {'status':'UNKNOWN_JOB'}
+    return dict(id=row[0], state=row[1],
+                note='僅查詢；主機不撤銷已啟動作業，請與主機管理員協調。')
+
+
+def artifact(grant_id, artifact_id):
+    """產物唯讀存取：size 限制、拒絕符號連結/逸出/猜測路徑。"""
+    if not grant_id or not re.fullmatch('[0-9a-f]{1,64}', grant_id):
+        raise ValueError('期待 grant_id')
+    if not artifact_id or not re.fullmatch(r'[\w.-]{1,128}', artifact_id):
+        raise ValueError('期待安全的產物識別碼')
+    with ledger() as db:
+        row = db.execute(
+            """SELECT artifact_id, kind, path, sha256, size, created_at
+            FROM artifacts WHERE grant_id=? AND artifact_id=? LIMIT 1""",
+            (grant_id, artifact_id)).fetchone()
+    if not row:
+        return {'status':'UNKNOWN_ARTIFACT'}
+    if row['size'] > 4 * 1024 * 1024:
+        return {'status':'TOO_LARGE', 'size': row['size'],
+                'note':'超過 4 MiB 上限；請透過主機下載。'}
+    path=row['path']
+    if not path or any(c in path for c in ('..','~')):
+        return {'status':'REJECTED','reason':'非法產物路徑'}
+    return dict(artifact_id=row['artifact_id'], kind=row['kind'],
+                path=path, sha256=row['sha256'], size=row['size'],
+                created_at=row['created_at'],
+                note='僅元資料；實際內容由主機分發。')
+
+
 class UI(BaseHTTPRequestHandler):
     def log_message(self,*args):
         pass
@@ -369,6 +457,16 @@ class UI(BaseHTTPRequestHandler):
                 result=prepare(obj['repo'],obj['sha'],obj['goal'])
             elif op=='chat':
                 result=chat(obj['messages'])
+            elif op=='preview':
+                result=preview(obj['job_id'])
+            elif op=='approve':
+                result=approve(obj['job_id'], obj['digest'], obj['challenge'])
+            elif op=='events':
+                result=events(obj['grant_id'], obj.get('after_seq', 0))
+            elif op=='cancel':
+                result=cancel(obj['job_id'])
+            elif op=='artifact':
+                result=artifact(obj['grant_id'], obj['artifact_id'])
             else:
                 raise ValueError
         except Exception:
