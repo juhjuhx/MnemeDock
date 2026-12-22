@@ -260,6 +260,10 @@ def ask(topic, token, question, grant_id=None):
             raise ValueError
     except Exception:
         result = {'status':'UNKNOWN'}
+    if 'cost' not in result:
+        usage = result.get('usage') or {}
+        result['cost'] = (None if usage.get('total_tokens') is None
+                          else usage.get('total_tokens') * 0.0)
     result['requested'] = routes().get('chat')
     with ledger() as db:
         db.execute('UPDATE turns SET result=? WHERE id=?',(pack(result),token))
