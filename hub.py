@@ -182,6 +182,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def chat(messages, route='chat'):
+    import urllib.error
     model = routes()[route]
     if not model:
         return dict(status='DISABLED')
@@ -197,10 +198,26 @@ def chat(messages, route='chat'):
     request = urllib.request.Request('http://127.0.0.1:3425/v1/chat/completions',
         pack(dict(model=model,messages=clean,stream=False)).encode(), headers)
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect)
-    with client.open(request,timeout=100) as response:
-        data = json.load(response)
+    try:
+        with client.open(request,timeout=100) as response:
+            data = json.load(response)
+    except urllib.error.HTTPError as err:
+        if err.code == 401:
+            return dict(status='DISABLED', reason='401 unauthorized')
+        if err.code == 429:
+            try:
+                body = json.loads(err.read().decode() or '{}')
+            except Exception:
+                body = {}
+            return dict(status='RATE_LIMITED', retry_after=body.get('retry_after'),
+                        reason='429 rate limited')
+        return dict(status='UNKNOWN', reason='HTTP %d' % err.code)
+    data_usage = data.get('usage') or {}
     return dict(answer=data['choices'][0]['message']['content'],model=data.get('model'),
-                usage=data.get('usage'))
+                usage=data_usage,
+                cost=None if data_usage.get('total_tokens') is None
+                     else data_usage.get('total_tokens') * 0.0,
+                observed=True)
 
 
 def history(topic):
@@ -243,6 +260,7 @@ def ask(topic, token, question, grant_id=None):
             raise ValueError
     except Exception:
         result = {'status':'UNKNOWN'}
+    result['requested'] = routes().get('chat')
     with ledger() as db:
         db.execute('UPDATE turns SET result=? WHERE id=?',(pack(result),token))
     return result
