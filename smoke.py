@@ -6,7 +6,8 @@ import threading
 import tempfile
 import subprocess
 import sys
-from playwright.sync_api import sync_playwright
+import urllib.request
+import urllib.error
 
 seen=[]
 class Model(http.server.BaseHTTPRequestHandler):
@@ -22,12 +23,36 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',342
                        env=dict(os.environ,DOCK_HOME=d,MAGPIE_MODEL='demo',RECALL_DB='',MNEME_DB='',MAGPIE_KEY='',DOCK_REPO=''))
     try:
         token=p.stdout.readline().split()[-1]
+        if '--http-only' in sys.argv:
+            url='http://127.0.0.1:8435'
+            def api(op, auth=token, **data):
+                req=urllib.request.Request(url+'/api',json.dumps(dict(op=op,**data)).encode(),
+                    {'Origin':url,'Authorization':auth,'Content-Type':'application/json'})
+                with urllib.request.urlopen(req,timeout=5) as r:
+                    return json.load(r)
+            try:
+                api('topics',auth='wrong')
+                raise AssertionError('Unexpected access')
+            except urllib.error.HTTPError as error:
+                assert error.code==403
+            for i,msg in enumerate(['你好','繼續']):
+                payload=dict(id=str(i)*32,topic='專案',question=msg)
+                assert api('ask',**payload)['answer']=='demo answer'
+                assert api('ask',**payload)['answer']=='demo answer'
+            assert len(seen)==2 and len(seen[1]['messages'])==3
+            assert len(api('history',topic='專案'))==2 and not api('history',topic='其他')
+            job=api('draft',repo='owner/project',sha='c'*40,goal='check docs')
+            assert api('jobs')[0]['id']==job['id']
+            print('HTTP smoke passed')
+            raise SystemExit(0)
+        from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
             page=browser.new_page(viewport={'width':360,'height':780})
             page.set_default_timeout(3000)
             page.goto('http://127.0.0.1:8435/')
-            page.fill('#key','wrong')
+            page.fill("#key","wrong")
+            page.fill("textarea","hello")
             page.click('form button')
             page.wait_for_selector('#note:has-text("連線失敗")')
             page.fill('#key',token)
@@ -41,15 +66,19 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',342
                 page.click('form button')
                 page.wait_for_selector('#note:has-text("demo")')
             assert len(seen[-1]['messages'])==3 and 'private search' not in str(seen)
+            page.reload()
+            page.fill("#key",token)
+            page.click("#resume")
+            page.wait_for_selector('article:has-text("繼續")')
             page.click('text=草稿')
             page.fill('#repo','owner/project')
             page.fill('#sha','c'*40)
             page.fill('textarea','check docs')
             page.click('form button')
             page.wait_for_selector('pre:has-text("DRAFT")')
-            page.click('text=工單')
+            page.get_by_role('button',name='工單',exact=True).click()
             page.click('form button')
-            page.wait_for_selector('pre:has-text("DRAFT")')
+            page.wait_for_selector('article:has-text("DRAFT")')
             assert page.evaluate('document.body.scrollWidth<=360')
             browser.close()
             print('Mobile smoke passed')

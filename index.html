@@ -9,53 +9,123 @@ button{cursor:pointer;background:#12594b;color:white}button:disabled{opacity:.5}
 nav{border-bottom:1px solid #ccd6ca;margin:18px 0}nav button{padding:10px 4px;flex:1;background:none;color:inherit;border:0;border-radius:0;white-space:nowrap}
 nav .on{box-shadow:inset 0 -3px #12594b;font-weight:bold}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.7 system-ui;background:white;border-radius:15px;padding:16px}pre:empty{display:none}
-form button{width:100%}p{font-size:14px}textarea{resize:vertical}i{color:#cd632b} [hidden]{display:none}
+form button{width:100%}p{font-size:14px}textarea{resize:vertical}i{color:#cd632b} [hidden]{display:none!important}
+</style>
+<style>
+body{background:#edf1ec;color:#183936}main{max-width:850px}header{margin:14px 0 25px}
+header b{letter-spacing:-1.3px;font-size:28px}header i{font-style:normal}
+section,article{background:#fffefa;border:1px solid #dae1d9;padding:16px;border-radius:18px;margin:12px 0}
+nav{gap:2px;background:#dfe7df;border:0;border-radius:14px;padding:4px}
+nav button{border-radius:11px;font-weight:500;font-size:15px}nav .on{background:#fffefa;box-shadow:0 1px 3px #18393618}
+.row{display:flex;gap:8px;align-items:center}.row input{flex:1}
+.row button{white-space:nowrap;background:transparent;color:#19584d}
+p{color:#506b63}#out{overflow-wrap:anywhere}pre{background:#f4f6f1;padding:10px}
+article p{white-space:pre-wrap;font-size:16px;color:inherit}
+article p:first-child{color:#337367;border-left:3px solid #9bc8b5;padding-left:12px}
+#note{color:#95520d}label,small{font-size:13px}textarea{min-height:120px}
+button:focus-visible,input:focus,textarea:focus{outline:2px solid #e69352}
 </style>
 <main><header><b><i>◩</i> MnemeDock</b><small>私人工作台</small></header>
-<input id="key" type="password" placeholder="本機啟動時顯示的登入碼" autocomplete="off">
-<nav></nav><p id="tip"></p><pre aria-live="polite"></pre>
-<form><input id="repo" placeholder="owner/repo"><input id="pr" type="number" min="1" placeholder="PR 編號">
-<input id="sha" placeholder="完整 base SHA"><textarea rows="3" placeholder="輸入內容"></textarea>
-<button>送出</button></form><p id="note"></p></main>
+<div class="row"><input id="key" type="password" placeholder="主機登入碼" aria-label="登入碼" autocomplete="off">
+<button id="lock">鎖定</button></div>
+<nav></nav>
+<div id="sessions" class="row"><input id="topic" aria-label="對話名稱" list="topics" value="日常" maxlength="80"><datalist id="topics"></datalist><button id="resume">載入對話</button></div>
+<p id="tip"></p><div id="out" aria-live="polite"></div>
+<section><form>
+<input id="repo" placeholder="owner/repo" aria-label="儲存庫"><input id="pr" type="number" min="1" placeholder="PR 編號" aria-label="PR">
+<input id="sha" placeholder="完整 base SHA" aria-label="SHA"><textarea rows="3" aria-label="內容"></textarea>
+<button>送出</button></form>
+<p id="note" role="status"></p>
+<button id="assess" hidden>送出這份差異給模型審查</button></section></main>
 <script>
 const el=s=>document.querySelector(s), tabs=[
-['聊天','chat','僅傳送本頁對話給 Magpie。模型可能在雲端，請勿貼上私密資料。','傳送'],
-['記憶','memory','用關鍵字查本機索引。查詢和結果只在這個分頁顯示。','查詢'],
-['PR','review','唯讀取得指定 repo 的差異與檢查紀錄。內容可能截短，仍需人工審查。','取得證據'],
-['草稿','draft','輸入目標和範圍。建立後請在隔離的主機工作區確認派工。','儲存工單'],
-['工單','jobs','列出最近 30 張工單。啟動回覆不代表工作完成。','重新整理']]
-let tab=0,historyList=[],busy=false
-const out=el('pre'), q=el('textarea'), btn=el('form button')
+['聊天','ask','同名對話在主機保存。最近十輪會送至 Magpie，模型可能位於雲端。','傳送','輸入問題，或改用新名稱開一段對話'],
+['記憶','memory','只查本機的對話和檔案索引。結果不會自動送給模型。','查詢','搜尋過去的決策或檔案內容'],
+['PR','review','讀取 GitHub 差異與檢查紀錄。模型審查需另行啟用。','取得證據'],
+['草稿','draft','建立後請在主機的隔離工作區批准派工。','儲存工單','列出目標、允許修改的檔案與驗收方式'],
+['工單','jobs','顯示最近 30 筆。回合結束仍需核對變更與測試。','重新整理']]
+let tab=0,busy=false,review=null,pending=null
+const out=el('#out'),q=el('textarea'),btn=el('form button'),note=el('#note'),topic=el('#topic')
+function node(parent,tag,text){
+ const n=document.createElement(tag);n.textContent=text;parent.append(n);return n
+}
+function clear(){out.replaceChildren();note.textContent='';review=null;el('#assess').hidden=true}
 function select(i){
  if(busy)return
- tab=i
+ tab=i;clear()
+ el('#sessions').hidden=i!==0
  el('#tip').textContent=tabs[i][2];btn.textContent=tabs[i][3]
  el('#repo').hidden=![2,3].includes(i);el('#pr').hidden=i!==2;el('#sha').hidden=i!==3
- q.hidden=i===2||i===4;q.value='';el('#note').textContent=''
- out.textContent=i===0?historyList.map(x=>x.content).join('\n\n'):''
+ q.hidden=i===2||i===4;q.value='';q.placeholder=tabs[i][4]||''
  el('nav').childNodes.forEach((b,j)=>b.className=j===i?'on':'')
 }
-tabs.forEach(([name],i)=>{let b=document.createElement('button');b.textContent=name;b.onclick=()=>select(i);el('nav').append(b)})
+tabs.forEach(([name],i)=>{let b=node(el('nav'),'button',name);b.onclick=()=>select(i)})
 select(0)
-el('form').onsubmit=async e=>{
- e.preventDefault();if(busy)return
- busy=btn.disabled=true
- const text=q.value.trim(),repo=el('#repo').value.trim()
- const msgs=[...historyList.slice(-20),{role:'user',content:text}]
- const params=[{messages:msgs},{q:text},{repo,number:+el('#pr').value},{repo,sha:el('#sha').value.trim(),goal:text},{}]
- el('#note').textContent='處理中…'
- try{
- const r=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op:tabs[tab][1],...params[tab]})})
+el('#lock').onclick=()=>{el('#key').value='';q.value='';clear();location.reload()}
+for(const id of ['#topic','#repo','#pr','#key'])el(id).oninput=clear
+async function api(op,args={}){
+ const r=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op,...args})})
  if(!r.ok)throw Error()
- const data=await r.json()
- el('#note').textContent=''
- if(tab===0&&typeof data.answer==='string'){
- historyList=[...msgs,{role:'assistant',content:data.answer}]
- selectChat()
- q.value='';el('#note').textContent='模型 '+(data.model||'未知')+' · token '+(data.usage?.total_tokens??'未知')
- }else out.textContent=JSON.stringify(data,null,2)
- }catch{el('#note').textContent='連線失敗，請確認登入碼和隧道。'}
- finally{busy=btn.disabled=false}
+ return r.json()
 }
-function selectChat(){out.textContent=historyList.map(m=>(m.role==='user'?'我  ':'助理  ')+m.content).join('\n\n')}
+async function perform(action){
+ if(busy)return
+ busy=true
+ const controls=document.querySelectorAll('input,textarea,button:not(#lock)')
+ controls.forEach(x=>x.disabled=true);note.textContent='處理中…'
+ try{await action()}catch{note.textContent='連線失敗，請確認登入碼和隧道。重送前請查詢原紀錄。'}
+ finally{busy=false;controls.forEach(x=>x.disabled=false)}
+}
+async function resume(){
+ const names=await api('topics')
+ el('#topics').replaceChildren()
+ for(const name of names)node(el('#topics'),'option',name).value=name
+ const list=await api('history',{topic:topic.value.trim()})
+ clear()
+ for(const item of list){
+ const card=node(out,'article','')
+ node(card,'p',item.question)
+ node(card,'p',item.reply.answer||item.reply.status)
+ node(card,'small',item.created+' UTC · '+(item.reply.model||'模型未回報')+' · '+(item.reply.usage?.total_tokens??'未知')+' tokens')
+ }
+ note.textContent=list.length?'已載入 '+list.length+' 輪 · '+(list.at(-1).reply.model||list.at(-1).reply.status||'未知'):'尚無紀錄'
+}
+el('#resume').onclick=()=>perform(resume)
+el('#assess').onclick=()=> {
+ if(!review||!confirm('將此 PR 的檔案名稱、差異與 CI 資料交給 Magpie，可能使用雲端模型及付費額度。確定送出？'))return
+ perform(async()=>{
+ const result=await api('assess',review)
+ if(result.status==='STALE')clear()
+ node(out,'pre',result.answer||result.status)
+ note.textContent='模型建議僅供參考，請核對最新版本。'
+ })
+}
+el('form').onsubmit=e=>{
+ e.preventDefault()
+ perform(async()=>{
+ const text=q.value.trim(),repo=el('#repo').value.trim(),number=+el('#pr').value
+ if(tab===0){
+ const name=topic.value.trim()
+ if(!text||!name){note.textContent='請輸入對話名稱和問題。';return}
+ if(!pending||pending.topic!==name||pending.question!==text)
+ pending={question:text,topic:name,id:crypto.randomUUID().replaceAll('-','')}
+ const reply=await api('ask',pending)
+ if(reply.status){note.textContent=reply.status+' · 請查詢紀錄與主機設定。';pending=null;return}
+ pending=null;q.value='';await resume();return
+ }
+ const data=await api(tabs[tab][1],[{}, {q:text},{repo,number},{repo,sha:el('#sha').value.trim(),goal:text},{}][tab])
+ clear()
+ if(tab===1&&data.hits){
+ for(const hit of data.hits){const a=node(out,'article','');node(a,'small',hit.source+' · '+hit.ref+' #'+hit.step);node(a,'p',hit.excerpt)}
+ node(out,'pre',data.hits.length+' 筆 '+data.errors.join(' · '))
+ }else if(tab===4&&Array.isArray(data)){
+ if(!data.length)node(out,'p','尚未建立工單')
+ for(const job of data){const a=node(out,'article','');const item=JSON.parse(job.payload)
+ node(a,'small',item.repo+' · '+job.state);node(a,'p',item.goal);node(a,'pre',job.id+'\n'+item.base+(job.receipt?'\n'+job.receipt:''))}
+ }else{
+ node(out,'pre',JSON.stringify(data,null,2))
+ if(tab===2&&data.head){review={repo,number,head:data.head,snapshot:data.snapshot};el('#assess').hidden=false}
+ }
+ })
+}
 </script></html>

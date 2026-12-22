@@ -110,3 +110,48 @@ class Hub(unittest.TestCase):
         key=hub.prepare('x/y','c'*40,'test')['id']
         with ThreadPoolExecutor(8) as pool:
             self.assertEqual(sum(pool.map(hub.reserve,[key]*16)),1)
+
+    def test_resume(self):
+        with patch('hub.chat',return_value={'answer':'記得','model':'demo'}) as model:
+            hub.ask('音樂','a'*32,'測試')
+            hub.ask('音樂','a'*32,'測試')
+            self.assertEqual(model.call_count,1)
+            hub.ask('音樂','b'*32,'繼續')
+            self.assertEqual(len(model.call_args.args[0]),3)
+            self.assertEqual(len(hub.history('音樂')),2)
+            self.assertEqual(hub.history('other'),[])
+            with self.assertRaises(ValueError):
+                hub.ask('音樂','a'*32,'不同')
+
+    def test_uncertain(self):
+        with patch('hub.chat',side_effect=TimeoutError()) as model:
+            self.assertEqual(hub.ask('docs','c'*32,'hello')['status'],'UNKNOWN')
+            self.assertEqual(hub.ask('docs','c'*32,'hello')['status'],'UNKNOWN')
+            model.assert_called_once()
+
+    def test_review_opt_in(self):
+        with patch.dict(os.environ,DOCK_ALLOW_REVIEW=''), patch('hub.chat') as model:
+            self.assertEqual(hub.assess('a/b',2,'a'*40,'x')['status'],'DISABLED')
+            model.assert_not_called()
+
+    def test_changed_before_consent(self):
+        with patch.dict(os.environ,DOCK_ALLOW_REVIEW='yes',DOCK_REPO='a/b'), patch('hub.review',
+                return_value=dict(status='EVIDENCE_ONLY',head='b'*40,files=[dict(patch='yy')])),patch('hub.chat') as model:
+            self.assertEqual(hub.assess('a/b',2,'b'*40,'old'),{'status':'STALE'})
+            model.assert_not_called()
+
+    def test_review_changed(self):
+        data=dict(status='EVIDENCE_ONLY',base='a',head='b'*40,files=[dict(patch='xx')])
+        with patch.dict(os.environ,DOCK_ALLOW_REVIEW='yes',DOCK_REPO='a/b'), patch('hub.review',side_effect=[
+                data,
+                dict(status='STALE')]),patch('hub.chat',return_value={'answer':'looks good'}):
+            self.assertEqual(hub.assess('a/b',2,'b'*40,hub.snapshot(data)),{'status':'STALE'})
+
+    def test_report(self):
+        key=hub.prepare('a/b','b'*40,'docs')['id']
+        with self.assertRaises(ValueError):
+            hub.report(key,'abc')
+        hub.reserve(key)
+        with patch('hub.run',return_value='{"state":"done"}'):
+            hub.report(key,'12345678-1234-4321-8234-123456789abc')
+        self.assertEqual(hub.prepare('a/b','b'*40,'docs')['state'],'TURN_ENDED')
