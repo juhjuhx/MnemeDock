@@ -54,7 +54,7 @@ class Hub(unittest.TestCase):
         sha='a'*40
         key=hub.prepare('a/b',sha,'fix')['id']
         answer=['git@github.com:a/b.git',sha,'','dock/demo']
-        with patch('builtins.input',return_value=key), patch('hub.run',side_effect=answer+[TimeoutError()]+answer) as run:
+        with patch('builtins.input',return_value=key), patch('hub.run',side_effect=answer*2+[TimeoutError()]+answer*2) as run:
             with self.assertRaises(TimeoutError):
                 hub.launch(key)
             with self.assertRaises(ValueError):
@@ -65,7 +65,7 @@ class Hub(unittest.TestCase):
         sha='b'*40
         key=hub.prepare('a/b',sha,'docs')['id']
         with patch('builtins.input',return_value=key), patch('hub.run',side_effect=[
-                'https://github.com/a/b.git',sha,'','dock/demo','{"outcome":{"kind":"terminal"}}']):
+                'https://github.com/a/b.git',sha,'','dock/demo','https://github.com/a/b.git',sha,'','dock/demo','{"outcome":{"kind":"terminal"}}']):
             hub.launch(key)
         self.assertEqual(hub.prepare('a/b',sha,'docs')['state'],'LAUNCH_REPORTED')
 

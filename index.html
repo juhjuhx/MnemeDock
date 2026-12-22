@@ -28,6 +28,7 @@ button:focus-visible,input:focus,textarea:focus{outline:2px solid #e69352}
 <main><header><b><i>◩</i> MnemeDock</b><small>私人工作台</small></header>
 <div class="row"><input id="key" type="password" placeholder="主機登入碼" aria-label="登入碼" autocomplete="off">
 <button id="lock">鎖定</button></div>
+<details><summary>模型路由</summary><button id="routes">查看主機設定</button><pre id="models"></pre></details>
 <nav></nav>
 <div id="sessions" class="row"><input id="topic" aria-label="對話名稱" list="topics" value="日常" maxlength="80"><datalist id="topics"></datalist><button id="resume">載入對話</button></div>
 <p id="tip"></p><div id="out" aria-live="polite"></div>
@@ -49,7 +50,7 @@ const out=el('#out'),q=el('textarea'),btn=el('form button'),note=el('#note'),top
 function node(parent,tag,text){
  const n=document.createElement(tag);n.textContent=text;parent.append(n);return n
 }
-function clear(){out.replaceChildren();note.textContent='';review=null;el('#assess').hidden=true}
+function clear(){el('#models').textContent='';out.replaceChildren();note.textContent='';review=null;el('#assess').hidden=true}
 function select(i){
  if(busy)return
  tab=i;clear()
@@ -76,6 +77,15 @@ async function perform(action){
  try{await action()}catch{note.textContent='連線失敗，請確認登入碼和隧道。重送前請查詢原紀錄。'}
  finally{busy=false;controls.forEach(x=>x.disabled=false)}
 }
+el('#routes').onclick=()=>perform(async()=>{
+ const m=await api('routes')
+ el('#models').textContent=['聊天','審查','施工'].map((label,i)=>label+' · '+(m[['chat','review','build'][i]]||'未設定')).join('\n')+'\n僅顯示設定，尚未驗證可用額度。'
+})
+function draftFrom(text,repo='',sha=''){
+ select(3);el('#repo').value=repo;el('#sha').value=sha;q.value=text.slice(0,4000)
+ note.textContent='請核對目標、範圍及 SHA。'+(text.length>4000?'內容已截短。':'尚未派工。')
+ q.focus()
+}
 async function resume(){
  const names=await api('topics')
  el('#topics').replaceChildren()
@@ -86,6 +96,7 @@ async function resume(){
  const card=node(out,'article','')
  node(card,'p',item.question)
  node(card,'p',item.reply.answer||item.reply.status)
+ node(card,'button','轉成草稿').onclick=()=>draftFrom(item.question)
  node(card,'small',item.created+' UTC · '+(item.reply.model||'模型未回報')+' · '+(item.reply.usage?.total_tokens??'未知')+' tokens')
  }
  note.textContent=list.length?'已載入 '+list.length+' 輪 · '+(list.at(-1).reply.model||list.at(-1).reply.status||'未知'):'尚無紀錄'
@@ -124,7 +135,7 @@ el('form').onsubmit=e=>{
  node(a,'small',item.repo+' · '+job.state);node(a,'p',item.goal);node(a,'pre',job.id+'\n'+item.base+(job.receipt?'\n'+job.receipt:''))}
  }else{
  node(out,'pre',JSON.stringify(data,null,2))
- if(tab===2&&data.head){review={repo,number,head:data.head,snapshot:data.snapshot};el('#assess').hidden=false}
+ if(tab===2&&data.head){review={repo,number,head:data.head,snapshot:data.snapshot};el('#assess').hidden=false;node(out,'button','從此 PR 建立草稿').onclick=()=>draftFrom('檢查 PR #'+number+' 的變更，補上回歸測試。',repo,data.head)}
  }
  })
 }

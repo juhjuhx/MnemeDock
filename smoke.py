@@ -20,7 +20,7 @@ class Model(http.server.BaseHTTPRequestHandler):
 with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',3425),Model) as mock:
     threading.Thread(target=mock.serve_forever,daemon=True).start()
     p=subprocess.Popen([sys.executable,'hub.py'],stdout=subprocess.PIPE,text=True,
-                       env=dict(os.environ,DOCK_HOME=d,MAGPIE_MODEL='demo',RECALL_DB='',MNEME_DB='',MAGPIE_KEY='',DOCK_REPO=''))
+                       env=dict(os.environ,DOCK_HOME=d,MAGPIE_MODEL='demo',MAGPIE_BUILD_MODEL='',MAGPIE_REVIEW_MODEL='',RECALL_DB='',MNEME_DB='',MAGPIE_KEY='',DOCK_REPO=''))
     try:
         token=p.stdout.readline().split()[-1]
         if '--http-only' in sys.argv:
@@ -35,6 +35,7 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',342
                 raise AssertionError('Unexpected access')
             except urllib.error.HTTPError as error:
                 assert error.code==403
+            assert api('routes')==dict(chat='demo',review=None,build=None)
             for i,msg in enumerate(['你好','繼續']):
                 payload=dict(id=str(i)*32,topic='專案',question=msg)
                 assert api('ask',**payload)['answer']=='demo answer'
@@ -70,7 +71,8 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',342
             page.fill("#key",token)
             page.click("#resume")
             page.wait_for_selector('article:has-text("繼續")')
-            page.click('text=草稿')
+            page.get_by_role('button',name='轉成草稿',exact=True).last.click()
+            assert page.input_value('textarea')=='繼續'
             page.fill('#repo','owner/project')
             page.fill('#sha','c'*40)
             page.fill('textarea','check docs')
