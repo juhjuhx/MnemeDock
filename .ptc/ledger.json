@@ -3,7 +3,7 @@
   "repo": "juhjuhx/MnemeDock",
   "control_branch": "ptc/control",
   "target_branch": "main",
-  "generation": 3,
+  "generation": 6,
   "tasks": [
     {
       "id": "mobile-hub",
@@ -11,12 +11,12 @@
       "revision": 3,
       "branch": "ptc/task/mobile-hub/r3",
       "base_sha": "149804787eb14826fb5aa0423f9a676f1a01dfe4",
-      "head_sha": "364813e9233dfaf74d5334a72ce0842e97b14713",
+      "head_sha": "dd83bbe147421235a618f0b588d5b8e65e742939",
       "packet_commit": "c0ec6ef86e6ea141d67c8a9e441cc37054eafec5",
       "priority": "P0",
       "kind": "BUILD",
-      "state": "READY_FOR_AGENT_PICKUP",
-      "attempt": 0,
+      "state": "REPAIR_REQUIRED",
+      "attempt": 1,
       "depends_on": [],
       "read_paths": [
         ".github/workflows/check.yml",
@@ -67,7 +67,11 @@
       "publication_intent": "https://github.com/juhjuhx/MnemeDock/pull/1",
       "publication_operation": "e51a80e27b73f7f80bbc98a0dad553d8eaf26f5497e750a013c184ffcdd57177",
       "issue": 2,
-      "publication_evidence": "https://github.com/juhjuhx/MnemeDock/issues/2"
+      "publication_evidence": "https://github.com/juhjuhx/MnemeDock/issues/2",
+      "worker": "OpenCode",
+      "worker_receipt": "ses_da1af75f6ffeUeRY4zVCESqD3l",
+      "result_evidence": "https://github.com/juhjuhx/MnemeDock/pull/1#issuecomment-7956884199",
+      "review_evidence": "https://github.com/juhjuhx/MnemeDock/pull/1#issuecomment-7974371466"
     }
   ]
 }
