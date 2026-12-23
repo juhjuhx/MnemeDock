@@ -171,8 +171,8 @@ def claim_transaction(db: sqlite3.Connection, grant_id: str, attempt_id: str) ->
             if grant["consumed"] >= grant["budget_seconds"]:
                 raise LedgerError("budget exhausted")
             # 一次性：已有 attempt 則拒絕重播
-            if db.execute("SELECT 1 FROM attempts WHERE grant_id=? AND id=?",
-                          (grant_id, attempt_id)).fetchone():
+            if db.execute("SELECT 1 FROM attempts WHERE grant_id=?",
+                          (grant_id,)).fetchone():
                 raise LedgerError("attempt already exists (replay rejected)")
             # 寫入 attempt（交易內原子領取）
             db.execute(

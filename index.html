@@ -1,5 +1,7 @@
 <!doctype html><html lang="zh-Hant"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/dock.svg">
+<meta name="theme-color" content="#12594b">
 <title>MnemeDock</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#193931;font:16px/1.6 system-ui}main{max-width:760px;margin:auto;padding:24px 16px}
@@ -23,6 +25,11 @@ p{color:#506b63}#out{overflow-wrap:anywhere}pre{background:#f4f6f1;padding:10px}
 article p{white-space:pre-wrap;font-size:16px;color:inherit}
 article p:first-child{color:#337367;border-left:3px solid #9bc8b5;padding-left:12px}
 #note{color:#95520d}label,small{font-size:13px}textarea{min-height:120px}
+#tools button{flex:1}#sources a{color:#12594b;overflow-wrap:anywhere}#tools{margin-top:10px}
+article label{display:flex;gap:8px;font-size:16px;align-items:start;padding:8px 0}
+article label input{width:20px;height:20px;flex-shrink:0;margin:2px}
+article label:has(:checked){text-decoration:line-through;color:#657972}
+article button{margin:6px 6px 6px 0}#sources article{overflow-wrap:anywhere}
 button:focus-visible,input:focus,textarea:focus{outline:2px solid #e69352}
 </style>
 <main><header><b><i>◩</i> MnemeDock</b><small>私人工作台</small></header>
@@ -30,6 +37,8 @@ button:focus-visible,input:focus,textarea:focus{outline:2px solid #e69352}
 <button id="lock">鎖定</button></div>
 <details><summary>模型路由</summary><button id="routes">查看主機設定</button><pre id="models"></pre></details>
 <nav></nav>
+<div id="tools" class="row"><button id="search">查資料</button><button id="list">整理待辦</button></div>
+<div id="sources"></div>
 <div id="sessions" class="row"><input id="topic" aria-label="對話名稱" list="topics" value="日常" maxlength="80"><datalist id="topics"></datalist><button id="resume">載入對話</button></div>
 <p id="tip"></p><div id="out" aria-live="polite"></div>
 <section><form>
@@ -40,7 +49,7 @@ button:focus-visible,input:focus,textarea:focus{outline:2px solid #e69352}
 <button id="assess" hidden>送出這份差異給模型審查</button></section></main>
 <script>
 const el=s=>document.querySelector(s), tabs=[
-['聊天','ask','同名對話在主機保存。最近十輪會送至 Magpie，模型可能位於雲端。','傳送','輸入問題，或改用新名稱開一段對話'],
+['聊天','ask','同名對話在主機保存。最近十輪會送至已設定的 API，模型可能位於雲端。','傳送','輸入問題，或改用新名稱開一段對話'],
 ['記憶','memory','只查本機的對話和檔案索引。結果不會自動送給模型。','查詢','搜尋過去的決策或檔案內容'],
 ['PR','review','讀取 GitHub 差異與檢查紀錄。模型審查需另行啟用。','取得證據'],
 ['草稿','draft','建立後請在主機的隔離工作區批准派工。','儲存工單','列出目標、允許修改的檔案與驗收方式'],
@@ -50,11 +59,11 @@ const out=el('#out'),q=el('textarea'),btn=el('form button'),note=el('#note'),top
 function node(parent,tag,text){
  const n=document.createElement(tag);n.textContent=text;parent.append(n);return n
 }
-function clear(){el('#models').textContent='';out.replaceChildren();note.textContent='';review=null;el('#assess').hidden=true}
+function clear(){el('#sources').replaceChildren();el('#models').textContent='';out.replaceChildren();note.textContent='';review=null;el('#assess').hidden=true}
 function select(i){
  if(busy)return
  tab=i;clear()
- el('#sessions').hidden=i!==0
+ el('#sessions').hidden=el('#tools').hidden=i!==0
  el('#tip').textContent=tabs[i][2];btn.textContent=tabs[i][3]
  el('#repo').hidden=![2,3].includes(i);el('#pr').hidden=i!==2;el('#sha').hidden=i!==3
  q.hidden=i===2||i===4;q.value='';q.placeholder=tabs[i][4]||''
@@ -86,6 +95,40 @@ function draftFrom(text,repo='',sha=''){
  note.textContent='請核對目標、範圍及 SHA。'+(text.length>4000?'內容已截短。':'尚未派工。')
  q.focus()
 }
+el('#search').onclick=()=>perform(async()=>{
+ const query=q.value.trim()
+ if(!query||query.length>300){note.textContent='請輸入 1 到 300 字的搜尋詞。';return}
+ const cap=(await api('capabilities')).search
+ if(!cap.enabled){note.textContent=cap.reason;return}
+ const box=el('#sources');box.replaceChildren()
+ if(!confirm('只傳送下列搜尋詞給 '+(cap.name==='wiki'?'中文維基百科':'Brave Search（可能計費）')+'？\n'+query)){
+ note.textContent='已取消搜尋';return}
+ const data=await api('search',{query,source:cap.name,confirmed:true})
+ if(data.status!=='OK'){note.textContent='搜尋未完成，請檢查服務設定。';return}
+ for(const hit of data.results){
+ const a=node(box,'article',''),link=node(a,'a',hit.title)
+ link.href=hit.url;link.target='_blank';link.rel='noopener noreferrer'
+ node(a,'p',hit.snippet)
+ const b=node(a,'button','附到輸入框')
+ b.onclick=()=>{q.value+='\n[外部資料，僅作參考] '+hit.title+' '+hit.url+'\n'+hit.snippet;b.disabled=true}
+ }
+ note.textContent=data.results.length+' 筆結果。附上來源後仍需按傳送。'
+})
+el('#list').onclick=()=>{
+ q.value='將以下內容整理為待辦清單。每行用 - [ ] 開頭，一行一件，保留日期與負責人，不要臆測。\n'+q.value
+ q.focus()
+}
+function answer(card,text){
+ if(typeof text!=='string')return
+ if(!/^- \[ \] /m.test(text)){node(card,'p',text);return}
+ for(const line of text.split('\n')){
+ if(!line.startsWith('- [ ] ')){node(card,'p',line);continue}
+ const label=node(card,'label','')
+ node(label,'input','').type='checkbox'
+ node(label,'span',line.slice(6))
+ }
+ node(card,'small','勾選只在本頁有效')
+}
 async function resume(){
  const names=await api('topics')
  el('#topics').replaceChildren()
@@ -95,7 +138,8 @@ async function resume(){
  for(const item of list){
  const card=node(out,'article','')
  node(card,'p',item.question)
- node(card,'p',item.reply.answer||item.reply.status)
+ answer(card,item.reply.answer||item.reply.status)
+ if(item.reply.answer)node(card,'button','用回答建單').onclick=()=>draftFrom(item.reply.answer)
  node(card,'button','轉成草稿').onclick=()=>draftFrom(item.question)
  node(card,'small',item.created+' UTC · '+(item.reply.model||'模型未回報')+' · '+(item.reply.usage?.total_tokens??'未知')+' tokens')
  }
@@ -103,11 +147,12 @@ async function resume(){
 }
 el('#resume').onclick=()=>perform(resume)
 el('#assess').onclick=()=> {
- if(!review||!confirm('將此 PR 的檔案名稱、差異與 CI 資料交給 Magpie，可能使用雲端模型及付費額度。確定送出？'))return
+ if(!review||!confirm('將此 PR 的檔案名稱、差異與 CI 資料交給已設定的 API，可能使用雲端模型及付費額度。確定送出？'))return
  perform(async()=>{
  const result=await api('assess',review)
  if(result.status==='STALE')clear()
  node(out,'pre',result.answer||result.status)
+ if(result.answer)node(out,'button','用審查結果建單').onclick=()=>draftFrom(result.answer,review.repo,review.head)
  note.textContent='模型建議僅供參考，請核對最新版本。'
  })
 }
@@ -132,7 +177,13 @@ el('form').onsubmit=e=>{
  }else if(tab===4&&Array.isArray(data)){
  if(!data.length)node(out,'p','尚未建立工單')
  for(const job of data){const a=node(out,'article','');const item=JSON.parse(job.payload)
- node(a,'small',item.repo+' · '+job.state);node(a,'p',item.goal);node(a,'pre',job.id+'\n'+item.base+(job.receipt?'\n'+job.receipt:''))}
+ node(a,'small',item.repo+' · '+job.state);if(['DRAFT','REQUESTED'].includes(job.state)){
+ const pendingJob=job.state==='REQUESTED'
+ node(a,'button',pendingJob?'撤回請求':'送到主機待辦').onclick=()=>perform(async()=>{
+ const response=await api(pendingJob?'withdraw':'request_work',{job_id:job.id})
+ note.textContent=(response.state||'ERROR')+' · 請重新整理，執行仍需主機確認。'
+ })
+ }node(a,'p',item.goal);node(a,'pre',job.id+'\n'+item.base+(job.receipt?'\n'+job.receipt:''))}
  }else{
  node(out,'pre',JSON.stringify(data,null,2))
  if(tab===2&&data.head){review={repo,number,head:data.head,snapshot:data.snapshot};el('#assess').hidden=false;node(out,'button','從此 PR 建立草稿').onclick=()=>draftFrom('檢查 PR #'+number+' 的變更，補上回歸測試。',repo,data.head)}

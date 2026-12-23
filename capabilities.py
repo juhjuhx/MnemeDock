@@ -1,26 +1,10 @@
-"""MnemeDock R3 — 獨立工具（搜尋/圖片生成，獨立開關）。
-
-搜尋：使用本機可見資源，不觸發付費網路；無結果時回傳空。
-圖片生成：未授權後端時回傳 CAPABILITY_DISABLED，不購買訂閱。
-兩者為獨立開關，任一缺失不影響其他功能。
-"""
-
-from __future__ import annotations
-
-import hashlib
+"""Explicit query only. Search never receives topic history or repo content."""
+from dataclasses import dataclass
+import html
 import json
 import os
-import re
-from dataclasses import dataclass
-from typing import Any
-
-
-class CapabilityDisabled(Exception):
-    """後端未授權，功能停用。"""
-
-
-_SEARCH_KEYS = ("WEB_SEARCH_ENABLED", "MNEMO_SEARCH")
-_IMAGE_KEYS = ("IMAGE_GEN_ENABLED", "MNEMO_IMAGE")
+import urllib.parse
+import urllib.request
 
 
 @dataclass(frozen=True)
@@ -30,53 +14,50 @@ class Capability:
     reason: str | None = None
 
 
-def search_enabled() -> Capability:
-    """搜尋開關：僅在環境變數明確開啟時啟用；否則回傳空結果而不報錯。"""
-    for k in _SEARCH_KEYS:
-        if os.getenv(k) == "1":
-            return Capability("search", True)
-    return Capability("search", False, "未設定 WEB_SEARCH_ENABLED=1")
+def search_enabled():
+    provider=os.getenv('DOCK_SEARCH','wiki')
+    enabled=os.getenv('WEB_SEARCH_ENABLED')=='1' and (provider=='wiki' or
+        (provider=='brave' and bool(os.getenv('BRAVE_SEARCH_KEY'))))
+    return Capability(provider,bool(enabled),None if enabled else '請在 Setup 開啟搜尋並檢查金鑰')
 
 
-def image_enabled() -> Capability:
-    """圖片生成開關：僅在環境變數明確開啟且有後端時啟用；否則 CAPABILITY_DISABLED。"""
-    for k in _IMAGE_KEYS:
-        if os.getenv(k) == "1":
-            return Capability("image", True)
-    return Capability("image", False, "未設定 IMAGE_GEN_ENABLED=1；未授權圖片生成後端")
+def image_enabled():
+    return Capability('image',False,'未授權圖片生成後端')
 
 
-def search_once(query: str) -> dict[str, Any]:
-    """單次搜尋（本機可見資源，無外部呼叫）。
+def image_generate(prompt):
+    return dict(status='CAPABILITY_DISABLED',reason=image_enabled().reason)
 
-    若未開啟，回傳 status=DISABLED，結果為空陣列；不擲例外。
-    """
-    cap = search_enabled()
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args):
+        return None
+
+
+def search_once(query):
+    cap=search_enabled()
     if not cap.enabled:
-        return dict(status="DISABLED", query=query, results=[],
-                    reason=cap.reason)
-    # 本機可見資源：僅回傳查詢本身作為佔位，不擷取外部網頁
-    return dict(status="OK", query=query, results=[
-        dict(title="本機索引佔位", snippet=query, source="local")],
-        reason="本機僅索引，無外部呼叫")
-
-
-def image_generate(prompt: str) -> dict[str, Any]:
-    """圖片生成（未授權後端）。
-
-    若未開啟，回傳 status=CAPABILITY_DISABLED，不購買訂閱、不呼叫付費模型。
-    """
-    cap = image_enabled()
-    if not cap.enabled:
-        return dict(status="CAPABILITY_DISABLED", prompt=prompt,
-                    reason=cap.reason)
-    # 授權後才會實作；此處僅回傳佔位
-    digest = hashlib.sha256(prompt.encode()).hexdigest()[:16]
-    return dict(status="OK", prompt=prompt, image_id=digest,
-                reason="本地預留；未接入真實圖片後端")
-
-
-if __name__ == "__main__":
-    print(json.dumps(dict(search=search_enabled().__dict__,
-                          image=image_enabled().__dict__),
-                       ensure_ascii=False))
+        return dict(status='DISABLED',results=[],reason=cap.reason)
+    if not isinstance(query,str) or not 1<=len(query.strip())<=300:
+        raise ValueError
+    headers={'User-Agent':'MnemeDock/0.3 (https://github.com/juhjuhx/MnemeDock)'}
+    if cap.name=='wiki':
+        url='https://zh.wikipedia.org/w/api.php?'+urllib.parse.urlencode(
+            dict(action='query',format='json',generator='search',gsrsearch=query,
+                 gsrlimit=5,prop='extracts',exintro=1,explaintext=1,exchars=400,exlimit=5))
+    else:
+        headers['X-Subscription-Token']=os.environ['BRAVE_SEARCH_KEY']
+        url='https://api.search.brave.com/res/v1/web/search?'+urllib.parse.urlencode(dict(q=query,count=5))
+    client=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect)
+    with client.open(urllib.request.Request(url,headers=headers),timeout=15) as r:
+        data=json.loads(r.read(1000000))
+    if 'error' in data:
+        raise ValueError
+    if cap.name=='wiki':
+        rows=sorted(data.get('query',{}).get('pages',{}).values(),key=lambda x:x.get('index',0))
+        results=[dict(title=x['title'],snippet=x.get('extract','')[:400],
+                      url='https://zh.wikipedia.org/?curid='+str(int(x['pageid']))) for x in rows]
+    else:
+        results=[dict(title=html.unescape(x['title'])[:200],snippet=html.unescape(x.get('description',''))[:400],
+                      url=x['url']) for x in data.get('web',{}).get('results',[]) if x['url'].startswith('https://')]
+    return dict(status='OK',source=cap.name,results=results[:5])

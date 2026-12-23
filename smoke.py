@@ -20,7 +20,7 @@ class Model(http.server.BaseHTTPRequestHandler):
 with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',3425),Model) as mock:
     threading.Thread(target=mock.serve_forever,daemon=True).start()
     p=subprocess.Popen([sys.executable,'hub.py'],stdout=subprocess.PIPE,text=True,
-                       env=dict(os.environ,DOCK_HOME=d,MAGPIE_MODEL='demo',MAGPIE_BUILD_MODEL='',MAGPIE_REVIEW_MODEL='',RECALL_DB='',MNEME_DB='',MAGPIE_KEY='',DOCK_REPO=''))
+                       env=dict(os.environ,DOCK_HOME=d,DOCK_API_BASE="http://127.0.0.1:3425/v1",WEB_SEARCH_ENABLED="0",MAGPIE_MODEL='demo',MAGPIE_BUILD_MODEL='',MAGPIE_REVIEW_MODEL='',RECALL_DB='',MNEME_DB='',MAGPIE_KEY='',DOCK_REPO=''))
     try:
         token=p.stdout.readline().split()[-1]
         if '--http-only' in sys.argv:
@@ -57,6 +57,10 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',342
             page.click('form button')
             page.wait_for_selector('#note:has-text("連線失敗")')
             page.fill('#key',token)
+            page.click('#search')
+            page.wait_for_selector('#note:has-text("Setup")')
+            page.click('#list')
+            assert '待辦清單' in page.input_value('textarea')
             page.click('text=記憶')
             page.fill('textarea','private search')
             page.click('form button')
@@ -81,6 +85,11 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',342
             page.get_by_role('button',name='工單',exact=True).click()
             page.click('form button')
             page.wait_for_selector('article:has-text("DRAFT")')
+            page.click('text=送到主機待辦')
+            page.wait_for_selector('#note:has-text("REQUESTED")')
+            page.click('form button')
+            page.click('text=撤回請求')
+            page.wait_for_selector('#note:has-text("DRAFT")')
             assert page.evaluate('document.body.scrollWidth<=360')
             browser.close()
             print('Mobile smoke passed')

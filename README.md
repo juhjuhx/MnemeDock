@@ -2,12 +2,18 @@
 
 自用的手機工作台，Python 3.11+，執行服務只用標準庫。無 Docker、無自動索引、無新排程。單人本機原型，請勿公開服務或共用帳號。
 
-## 啟動與驗收
+## 目前可試用的版本
+
+[下載 PR 分支 ZIP](https://github.com/juhjuhx/MnemeDock/archive/refs/heads/ptc/task/mobile-hub/r3.zip) · [兩台電腦與手機設定](docs/START-HERE.md) · [獨立回審](docs/REVIEW-R3.md)
+
+先解壓縮，需 Python 3.11+。Mac 雙擊 Start.command，Windows 雙擊 Start.cmd，Linux 執行 sh Start.command。第一台選 1，第二台選 2。換設定用 Setup，主機接單用 Work。沒有公開服務、背景安裝或自動發版。舊 R3 開發交接已結束，不要再跑 pickup.py。
+
+## 開發者啟動與驗收
 
 在 macOS 或 Linux 終端執行。已有工作副本可直接進入目錄。
 
 ```sh
-git clone https://github.com/juhjuhx/MnemeDock.git
+git clone -b ptc/task/mobile-hub/r3 https://github.com/juhjuhx/MnemeDock.git
 cd MnemeDock
 python3 -m unittest -b
 python3 hub.py
@@ -33,11 +39,11 @@ ssh -N -L 127.0.0.1:8435:127.0.0.1:8435 user@host
 |MAGPIE_KEY|本機閘道要求的金鑰，僅在主機使用|
 |DOCK_REPO|授權唯讀的單一 owner/repo，需要主機已登入 gh，建議使用只讀權杖|
 
-聊天只送到 http://127.0.0.1:3425/v1/chat/completions ，此位址是整合假設，請事先確認服務、模型、計費與外送政策。停用的能力不會自動切換其他供應商。記憶搜尋採 SQL 子字串，最多各 12 筆，檔案片段受來源截斷限制，大庫可能慢。兩個索引全庫對登入者可見，只掛接適合在手機顯示的資料。PR 透過 gh 讀取 SHA、patch 和 checks，回傳前重讀版本。STALE 需重新查詢。缺失、截斷和未讀取區域必須由審查者另查。無自動送模型、無自動批准。
+裸啟動預設送到 http://127.0.0.1:3425/v1/chat/completions ，此位址是整合假設，請事先確認服務、模型、計費與外送政策。停用的能力不會自動切換其他供應商。記憶搜尋採 SQL 子字串，最多各 12 筆，檔案片段受來源截斷限制，大庫可能慢。兩個索引全庫對登入者可見，只掛接適合在手機顯示的資料。PR 透過 gh 讀取 SHA、patch 和 checks，回傳前重讀版本。STALE 需重新查詢。缺失、截斷和未讀取區域必須由審查者另查。無自動送模型、無自動批准。
 
 ## 選用模型審查
 
-只有在確定該 repo 可以交給所選供應商時，才在啟動前設定 `DOCK_ALLOW_REVIEW=yes`。在 PR 頁載入證據並確認送出。主機再次讀取並比對畫面快照，送出後再次核對。只讀前 100 個檔案與 100 筆 checks，每檔 patch 最多 3,000 字元，整份證據 JSON 超過 64,000 字元會停止。結果只作參考。模型只看取得的片段，不會執行專案測試或留言。
+只有在確定該 repo 可以交給所選供應商時，才在啟動前設定 `DOCK_ALLOW_REVIEW=yes`。在 PR 頁載入證據並確認送出。可替換端點時，請先確認授權的 API。主機再次讀取並比對畫面快照，送出後再次核對。只讀前 100 個檔案與 100 筆 checks，每檔 patch 最多 3,000 字元，整份證據 JSON 超過 64,000 字元會停止。結果只作參考。模型只看取得的片段，不會執行專案測試或留言。
 
 ## Orca 與 OpenCode
 
@@ -77,5 +83,3 @@ python3 /path/to/MnemeDock/hub.py --direct JOB_ID
 ```
 
 執行前人工確認 ID。直連最多等待 1800 秒。逾時或非零要先檢查工作區和背景 session，禁止重送。直連不適用 --report。程式沒有提供 OS 沙箱或硬性費用上限。不要在持有私人資料或生產憑證的帳號上跑不可信任工單。
-
-開發 MnemeDock 本身的 OpenCode 接單另用 python3 pickup.py --check 與 python3 pickup.py，限本次 PR 起始版本和指定單一工作機。它會用已登入的 gh 核對 GitHub，只允許同一 Git 目錄領取一次，不能防止另一台電腦同時啟動。中斷時先對帳。不要在多台電腦同時執行。這不是手機日常派工指令。

@@ -69,7 +69,7 @@ class LedgerTest(unittest.TestCase):
 
     def test_16_concurrent_once_success(self):
         db = self._open()
-        ledger.issue_grant(db, "g1", "public", "d", "chat", 1, 300)
+        ledger.issue_grant(db, "g1", "public", "d", "chat", 120, 300)
         db.commit()
         db.close()
 

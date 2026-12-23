@@ -248,7 +248,8 @@ class MobileUI(unittest.TestCase):
                 r = send(dict(op='ask', topic='t', id='a'*32, question='q'))
                 self.assertEqual(r['answer'], 'hi')
                 self.assertEqual(r['requested'], 'demo')
-                self.assertIsNotNone(r.get('cost'))
+                self.assertIn('cost',r)
+                self.assertIsNone(r.get('cost'))
                 server.shutdown()
                 t.join(timeout=1)
 

@@ -37,46 +37,11 @@ def isolation_proof(job: dict) -> None:
 
 
 def claim_once(db: sqlite3.Connection, grant_id: str, attempt_id: str) -> int:
-    """一次性領取：BEGIN IMMEDIATE 序列化，重播/篡改/到期/跨工單皆拒絕。"""
-    now = time.time()
-    orig_iso = db.isolation_level
-    db.isolation_level = None
+    import ledger
     try:
-        db.execute("BEGIN IMMEDIATE")
-        try:
-            grant = db.execute(
-                "SELECT * FROM grants WHERE grant_id=?", (grant_id,)).fetchone()
-            if not grant:
-                raise WorkerError("unknown grant")
-            if grant["revoked"]:
-                raise WorkerError("grant revoked")
-            if grant["expires_at"] <= now:
-                raise WorkerError("grant expired")
-            if grant["consumed"] >= grant["budget_seconds"]:
-                raise WorkerError("budget exhausted")
-            if db.execute("SELECT 1 FROM attempts WHERE grant_id=? AND id=?",
-                          (grant_id, attempt_id)).fetchone():
-                raise WorkerError("attempt already exists (replay rejected)")
-            db.execute(
-                """INSERT INTO attempts(id, grant_id, seq, status, created_at)
-                VALUES (?,?,?,'claimed',?)""",
-                (attempt_id, grant_id, 0, now))
-            db.execute("UPDATE grants SET consumed=consumed+1 WHERE grant_id=?",
-                       (grant_id,))
-            seq = db.execute("SELECT last_insert_rowid() AS seq FROM attempts")\
-                .fetchone()["seq"]
-            db.execute(
-                """INSERT INTO events(grant_id, op, payload)
-                VALUES (?, 'claim', ?)""",
-                (grant_id, json.dumps({"attempt_id": attempt_id, "seq": seq},
-                                      sort_keys=True, ensure_ascii=False)))
-            db.execute("COMMIT")
-            return seq
-        except Exception:
-            db.execute("ROLLBACK")
-            raise
-    finally:
-        db.isolation_level = orig_iso
+        return ledger.claim_transaction(db,grant_id,attempt_id)
+    except ledger.LedgerError as error:
+        raise WorkerError(str(error)) from error
 
 
 def run_direct(job: dict, model: str, timeout_s: int = 1800) -> dict:
@@ -125,39 +90,8 @@ def run_direct(job: dict, model: str, timeout_s: int = 1800) -> dict:
 
 def launch_worker(db: sqlite3.Connection, job_id: str, attempt_id: str,
                   model: str, grant_id: str, direct: bool = True) -> dict:
-    """單次 worker 發射：領取 grant → 隔離證明 → 執行 direct → 寫 receipt。
-
-    只執行一次，失敗不重送。
-    """
-    seq = claim_once(db, grant_id, attempt_id)
-    row = db.execute("SELECT payload FROM jobs WHERE id=?", (job_id,)).fetchone()
-    if not row:
-        raise WorkerError("unknown job")
-    job = json.loads(row[0])
-    if hub.snapshot(job) != job_id:
-        raise WorkerError("job changed")
-    receipt = run_direct(job, model)
-    db.execute("UPDATE jobs SET state=?, receipt=? WHERE id=? AND receipt IS NULL",
-               (receipt["state"], json.dumps(receipt), job_id))
-    db.commit()
-    return dict(seq=seq, receipt=receipt)
+    raise WorkerError("Unattended grants disabled. Use the supervised Work launcher.")
 
 
 if __name__ == "__main__":
-    import sys
-    if len(sys.argv) < 2:
-        print("usage: python3 worker.py <job_id>", file=sys.stderr)
-        sys.exit(2)
-    job_id = sys.argv[1]
-    attempt_id = secrets.token_urlsafe(16)
-    grant_id = secrets.token_urlsafe(16)
-    import sqlite3 as _s3
-    db = _s3.connect(_home() / "orders.sqlite")
-    db.row_factory = _s3.Row
-    # 遷移由 ledger.py 獨立完成；此處僅存取既有表
-    try:
-        result = launch_worker(db, job_id, attempt_id,
-                               hub.routes().get("build") or "demo", grant_id)
-        print(json.dumps(result, ensure_ascii=False))
-    finally:
-        db.close()
+    raise SystemExit("Use python3 launch.py --work in the trusted installation.")

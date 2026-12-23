@@ -1,62 +1,66 @@
-import unittest, os
+import json
+import os
+import unittest
 from unittest.mock import patch
-import capabilities
+import capabilities as cap
+import hub
+import launch
 
 
-class CapabilitiesTest(unittest.TestCase):
-    """T06 獨立工具：搜尋/圖片生成，獨立開關，未授權不報錯。"""
-
+class Features(unittest.TestCase):
     def setUp(self):
-        self.env_patch = patch.dict(os.environ, {}, clear=True)
-        self.env_patch.start()
+        env=patch.dict(os.environ,{},clear=True)
+        env.start()
+        self.addCleanup(env.stop)
 
-    def tearDown(self):
-        self.env_patch.stop()
+    def test_search_disabled(self):
+        self.assertEqual(cap.search_once('x')['status'],'DISABLED')
 
-    def test_search_disabled_by_default(self):
-        """未設定 WEB_SEARCH_ENABLED=1 時，搜尋回傳 DISABLED。"""
-        cap = capabilities.search_enabled()
-        self.assertFalse(cap.enabled)
-        result = capabilities.search_once("anything")
-        self.assertEqual(result["status"], "DISABLED")
-        self.assertEqual(result["results"], [])
+    def test_image_disabled_even_with_flag(self):
+        os.environ['IMAGE_GEN_ENABLED']='1'
+        self.assertEqual(cap.image_generate('x')['status'],'CAPABILITY_DISABLED')
 
-    def test_search_enabled_with_flag(self):
-        """設定 WEB_SEARCH_ENABLED=1 時，搜尋回傳 OK。"""
-        with patch.dict(os.environ, {"WEB_SEARCH_ENABLED": "1"}):
-            cap = capabilities.search_enabled()
-            self.assertTrue(cap.enabled)
-            result = capabilities.search_once("測試查詢")
-            self.assertEqual(result["status"], "OK")
-            self.assertEqual(len(result["results"]), 1)
-            self.assertEqual(result["results"][0]["snippet"], "測試查詢")
+    def test_brave_requires_key(self):
+        os.environ.update(WEB_SEARCH_ENABLED='1',DOCK_SEARCH='brave')
+        self.assertFalse(cap.search_enabled().enabled)
 
-    def test_image_disabled_by_default(self):
-        """未設定 IMAGE_GEN_ENABLED=1 時，圖片生成回傳 CAPABILITY_DISABLED。"""
-        cap = capabilities.image_enabled()
-        self.assertFalse(cap.enabled)
-        result = capabilities.image_generate("a cat")
-        self.assertEqual(result["status"], "CAPABILITY_DISABLED")
-        self.assertIn("未授權", result["reason"])
+    def query(self,data):
+        with patch('urllib.request.build_opener') as client:
+            request=client.return_value.open
+            request.return_value.__enter__.return_value.read.return_value=json.dumps(data).encode()
+            result=cap.search_once('查核')
+            return request.call_args.args[0],result['results']
 
-    def test_image_enabled_with_flag(self):
-        """設定 IMAGE_GEN_ENABLED=1 時，圖片生成回傳 OK。"""
-        with patch.dict(os.environ, {"IMAGE_GEN_ENABLED": "1"}):
-            cap = capabilities.image_enabled()
-            self.assertTrue(cap.enabled)
-            result = capabilities.image_generate("a cat")
-            self.assertEqual(result["status"], "OK")
-            self.assertIn("image_id", result)
+    def test_wiki(self):
+        os.environ['WEB_SEARCH_ENABLED']='1'
+        req,rows=self.query({'query':{'pages':{'1':dict(title='T',pageid=1,extract='example')}}})
+        self.assertEqual(rows[0]['url'],'https://zh.wikipedia.org/?curid=1')
+        self.assertNotIn('X-subscription-token',req.headers)
 
-    def test_independent_switches(self):
-        """搜尋與圖片生成為獨立開關，任一缺失不影響另一者。"""
-        with patch.dict(os.environ, {"WEB_SEARCH_ENABLED": "1"}):
-            self.assertTrue(capabilities.search_enabled().enabled)
-            self.assertFalse(capabilities.image_enabled().enabled)
-        with patch.dict(os.environ, {"IMAGE_GEN_ENABLED": "1"}):
-            self.assertFalse(capabilities.search_enabled().enabled)
-            self.assertTrue(capabilities.image_enabled().enabled)
+    def test_brave(self):
+        os.environ.update(WEB_SEARCH_ENABLED='1',DOCK_SEARCH='brave',BRAVE_SEARCH_KEY='private')
+        req,rows=self.query(dict(web=dict(results=[dict(url='file:///x'),dict(url='https://example.org',title='T')])))
+        self.assertEqual(len(rows),1)
+        self.assertNotIn('private',req.full_url)
+        self.assertIn('private',req.headers.values())
 
+    def test_endpoint(self):
+        self.assertEqual(launch.endpoint('https://example.org/v1/'),'https://example.org/v1/chat/completions')
+        for bad in ['http://example.org','https://key@example.org','https://example.org?a=1','file:///tmp']:
+            with self.assertRaises(ValueError):
+                launch.endpoint(bad)
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_tunnel(self):
+        self.assertIn('127.0.0.1:8435:127.0.0.1:8435',launch.tunnel('me@host'))
+        with self.assertRaises(ValueError):
+            launch.tunnel('-o proxy')
+
+    def test_agent(self):
+        self.assertEqual(hub.command('group/build','x')[3],'magpie/group/build')
+        os.environ['DOCK_PROVIDER']='local'
+        self.assertEqual(hub.command('m','x')[3],'local/m')
+        os.environ['DOCK_AGENT']='codex'
+        self.assertEqual(hub.command('m','x')[:2],['codex','exec'])
+        os.environ['DOCK_AGENT']='other'
+        with self.assertRaises(ValueError):
+            hub.command('m','x')

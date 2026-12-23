@@ -16,3 +16,17 @@ jobs:
       - run: python smoke.py --http-only
       - run: python -m pip install playwright && python -m playwright install --with-deps chromium
       - run: python smoke.py
+  launchers:
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -X utf8 -m unittest test_start test_capabilities -b
+      - run: python -X utf8 smoke.py --http-only

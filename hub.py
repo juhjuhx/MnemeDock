@@ -15,6 +15,7 @@ from contextlib import contextmanager, closing
 import capabilities as cap_mod
 import ledger as ledger_mod
 import policy
+from launch import endpoint
 
 
 def pack(data):
@@ -77,17 +78,27 @@ def prepare(repo, sha, goal):
     if not re.fullmatch('[0-9a-f]{40}',sha) or not 0 < len(goal.strip()) <= 4000:
         raise ValueError
     payload = pack(dict(repo=repo, base=sha, goal=goal.strip(),
-                        worker='opencode', mode='local patch only', revision=1))
+                        worker=os.getenv('DOCK_AGENT','opencode'), mode='local patch only', revision=1))
     key = hashlib.sha256(payload.encode()).hexdigest()
     with ledger() as db:
         db.execute("INSERT OR IGNORE INTO jobs VALUES(?,?,'DRAFT',NULL)",(key,payload))
         return dict(db.execute('SELECT * FROM jobs WHERE id=?',(key,)).fetchone())
 
 
-def reserve(key, direct=False):
+def reserve(key, direct=False, expected="DRAFT"):
     with ledger() as db:
         return db.execute("""UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE', receipt=?
-            WHERE id=? AND state='DRAFT'""",(pack(dict(adapter='direct')) if direct else None,key)).rowcount == 1
+            WHERE id=? AND state=? AND state IN ('DRAFT','REQUESTED')""",(pack(dict(adapter='direct')) if direct else None,key,expected)).rowcount == 1
+
+
+def request_work(key, withdraw=False):
+    # The phone can only change queue priority. No browser operation executes a CLI.
+    before,after=('REQUESTED','DRAFT') if withdraw else ('DRAFT','REQUESTED')
+    with ledger() as db:
+        db.execute("UPDATE jobs SET state=? WHERE id=? AND state=? AND receipt IS NULL",
+                   (after,key,before))
+        row=db.execute("SELECT state FROM jobs WHERE id=?",(key,)).fetchone()
+        return dict(state=row[0] if row else 'UNKNOWN_JOB')
 
 
 def run(*args):
@@ -111,34 +122,52 @@ def routes():
         ('chat','MAGPIE_MODEL'), ('review','MAGPIE_REVIEW_MODEL'), ('build','MAGPIE_BUILD_MODEL'))}
 
 
-def launch(key, direct=False):
+def command(model,prompt):
+    agent=os.getenv('DOCK_AGENT','opencode')
+    if agent=='codex':
+        return ['codex','exec','--sandbox','workspace-write','--model',model,prompt]
+    provider=os.getenv('DOCK_PROVIDER','magpie')
+    if agent!='opencode' or not re.fullmatch(r'[a-zA-Z0-9_-]+',provider):
+        raise ValueError('Unknown agent or provider')
+    return ['opencode','run','--model',provider+'/'+model,prompt]
+
+
+def launch(key, direct=False, queued=False):
     with ledger() as db:
-        row = db.execute('SELECT payload FROM jobs WHERE id=?',(key,)).fetchone()
+        row = db.execute('SELECT payload,state FROM jobs WHERE id=?',(key,)).fetchone()
     if not row:
         raise ValueError('Unknown job')
     job = json.loads(row[0])
     if snapshot(job) != key:
         raise ValueError('Job changed')
+    if job['worker'] != (os.getenv('DOCK_AGENT','opencode') if direct else 'opencode'):
+        raise ValueError('Worker changed. Prepare a fresh draft.')
     model=routes()['build'] if direct else None
     if direct and (not model or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./:-]{0,199}',model)):
         raise ValueError('Set MAGPIE_BUILD_MODEL to a gateway model ID')
     branch=workspace(job)
-    print('OpenCode via magpie/'+model if direct else 'Orca with its configured OpenCode provider')
-    print(ascii(job), ascii(branch), flush=True)
+    print(command(model,'')[:-1] if direct else 'Orca with its configured OpenCode provider')
+    print(pack(job), ascii(branch), flush=True)
+    print('Job ID:',key,flush=True)
     if input('Confirm isolated sandbox, budget and permissions. Type job ID: ') != key:
         return
     if workspace(job) != branch:
         raise ValueError('Branch changed')
-    if not reserve(key,direct):
+    if (queued and row[1]!='REQUESTED') or not reserve(key,direct,row[1]):
         raise ValueError('Already attempted. Inspect Orca before doing anything else.')
     if direct:
         prompt='Only produce a local patch. No push, merge, release or deployment. '+row[0]
         env={k:v for k,v in os.environ.items() if k in
              ('HOME','USER','PATH','LANG','TERM','TMPDIR','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_STATE_HOME')}
-        proc=subprocess.run(['opencode','run','--model','magpie/'+model,prompt],
+        proc=subprocess.run(command(model,prompt),
                             env=env,timeout=1800,check=False)
-        receipt=pack(dict(adapter='direct',requested=model,exit_code=proc.returncode))
+        receipt=pack(dict(adapter='direct',argv=command(model,'')[:-1],requested=model,exit_code=proc.returncode))
         state='TURN_ENDED' if proc.returncode==0 else 'UNKNOWN_EXTERNAL_STATE'
+        try:
+            stat=run('git','diff','--no-ext-diff','--no-textconv','--shortstat',job['base'],'--')
+            receipt=pack(dict(json.loads(receipt),tracked_diff=stat or 'No tracked changes'))
+        except (OSError,subprocess.SubprocessError,StopIteration):
+            pass
         with ledger() as db:
             if db.execute("UPDATE jobs SET state=?,receipt=? WHERE id=? AND receipt=?",
                           (state,receipt,key,pack(dict(adapter="direct")))).rowcount != 1:
@@ -198,7 +227,7 @@ def chat(messages, route='chat'):
     headers = {'Content-Type':'application/json'}
     if os.getenv('MAGPIE_KEY'):
         headers['Authorization']='Bearer '+os.environ['MAGPIE_KEY']
-    request = urllib.request.Request('http://127.0.0.1:3425/v1/chat/completions',
+    request = urllib.request.Request(endpoint(os.getenv('DOCK_API_BASE','http://127.0.0.1:3425/v1')),
         pack(dict(model=model,messages=clean,stream=False)).encode(), headers)
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect)
     try:
@@ -218,8 +247,7 @@ def chat(messages, route='chat'):
     data_usage = data.get('usage') or {}
     return dict(answer=data['choices'][0]['message']['content'],model=data.get('model'),
                 usage=data_usage,
-                cost=None if data_usage.get('total_tokens') is None
-                     else data_usage.get('total_tokens') * 0.0,
+                cost=None,
                 observed=True)
 
 
@@ -229,6 +257,10 @@ def history(topic):
             WHERE topic=? ORDER BY rowid DESC LIMIT 10""", (topic,)).fetchall()
     return [dict(question=r[0], reply=json.loads(r[1]) if r[1] else {'status':'UNKNOWN'},
                  created=r[2]) for r in reversed(rows)]
+
+
+def gateway_id():
+    return snapshot(os.getenv('DOCK_API_BASE','http://127.0.0.1:3425/v1').rstrip('/'))
 
 
 def ask(topic, token, question, grant_id=None):
@@ -255,7 +287,8 @@ def ask(topic, token, question, grant_id=None):
     messages = []
     for q, raw in reversed(rows):
         answer = json.loads(raw).get('answer')
-        if answer:
+        old=json.loads(raw)
+        if answer and old.get('requested')==routes()['chat'] and old.get('gateway')==gateway_id():
             messages.extend([dict(role='user',content=q),dict(role='assistant',content=answer)])
     try:
         result = chat(messages+[dict(role='user',content=question)])
@@ -263,10 +296,8 @@ def ask(topic, token, question, grant_id=None):
             raise ValueError
     except Exception:
         result = {'status':'UNKNOWN'}
-    if 'cost' not in result:
-        usage = result.get('usage') or {}
-        result['cost'] = (None if usage.get('total_tokens') is None
-                          else usage.get('total_tokens') * 0.0)
+    result.setdefault('cost',None)
+    result['gateway']=gateway_id()
     result['requested'] = routes().get('chat')
     with ledger() as db:
         db.execute('UPDATE turns SET result=? WHERE id=?',(pack(result),token))
@@ -413,12 +444,15 @@ class UI(BaseHTTPRequestHandler):
     def send(self,data,kind='application/json'):
         self.send_response(200)
         self.send_header('Cache-Control','no-store')
-        self.send_header('Content-Security-Policy',"default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'none'; manifest-src 'self'; img-src 'self'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
         self.send_header('Content-Type',kind+'; charset=utf-8')
         self.end_headers()
         self.wfile.write(data.encode())
 
     def do_GET(self):
+        if self.path in ('/dock.svg','/app.webmanifest'):
+            kind='image/svg+xml' if self.path.endswith('svg') else 'application/manifest+json'
+            return self.send(Path(__file__).with_name(self.path[1:]).read_text(encoding='utf8'),kind)
         if self.path != '/':
             return self.send_error(404)
         self.send(Path(__file__).with_name('index.html').read_text(encoding='utf8'),'text/html')
@@ -436,9 +470,15 @@ class UI(BaseHTTPRequestHandler):
             op=obj['op']
             if op=='routes':
                 result=routes()
+            elif op=='search':
+                if obj.get('confirmed') is not True or obj.get('source')!=cap_mod.search_enabled().name:
+                    raise ValueError
+                result=cap_mod.search_once(obj['query'])
+            elif op in ('request_work','withdraw'):
+                result=request_work(obj['job_id'],op=='withdraw')
             elif op=='jobs':
                 with ledger() as db:
-                    result=[dict(r) for r in db.execute('SELECT * FROM jobs ORDER BY rowid DESC LIMIT 30')]
+                    result=[dict(r) for r in db.execute("SELECT * FROM jobs ORDER BY state='REQUESTED' DESC,rowid DESC LIMIT 30")]
             elif op=='review' and os.getenv('DOCK_REPO')==obj.get('repo') and obj.get('repo'):
                 result=review(obj['repo'],obj['number'])
                 result['snapshot']=snapshot(result)
@@ -461,7 +501,7 @@ class UI(BaseHTTPRequestHandler):
             elif op=='preview':
                 result=preview(obj['job_id'])
             elif op=='approve':
-                result=approve(obj['job_id'], obj['digest'], obj['challenge'])
+                result={'status':'HOST_CONFIRMATION_REQUIRED'}
             elif op=='capabilities':
                 result=dict(search=cap_mod.search_enabled().__dict__,
                             image=cap_mod.image_enabled().__dict__)
@@ -478,6 +518,17 @@ class UI(BaseHTTPRequestHandler):
         self.send(pack(result))
 
 
+def serve(browser=False):
+    server=ThreadingHTTPServer(('127.0.0.1',8435),UI)
+    key=secrets.token_urlsafe(24)
+    server.key=key.encode()
+    print('http://127.0.0.1:8435/  Login:',key,flush=True)
+    if browser:
+        import webbrowser
+        webbrowser.open('http://127.0.0.1:8435/')
+    server.serve_forever()
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     action=parser.add_mutually_exclusive_group()
@@ -492,8 +543,4 @@ if __name__=='__main__':
     elif args.launch:
         launch(args.launch)
     else:
-        server=ThreadingHTTPServer(('127.0.0.1',8435),UI)
-        key=secrets.token_urlsafe(24)
-        server.key=key.encode()
-        print('http://127.0.0.1:8435/  Login:',key,flush=True)
-        server.serve_forever()
+        serve()
