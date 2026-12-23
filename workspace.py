@@ -148,9 +148,17 @@ def documents():
 
 
 def index_memory(db):
+    # Keep slow embedding work out of the main database's writer transaction.
+    db.execute('CREATE TEMP TABLE live_docs(digest TEXT PRIMARY KEY, vec BLOB) WITHOUT ROWID')
+    try:
+        return _stage_index(db)
+    finally:
+        db.execute('DROP TABLE temp.live_docs')
+
+
+def _stage_index(db):
     from struct import pack
-    db.execute('CREATE TABLE IF NOT EXISTS archive(digest TEXT PRIMARY KEY,vec BLOB)')
-    db.execute('CREATE TEMP TABLE live_docs(digest TEXT PRIMARY KEY)')
+    exists=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='archive'").fetchone()
     pending={}
     count=0
 
@@ -158,23 +166,32 @@ def index_memory(db):
         if not pending:
             return
         vectors=embed(list(pending.values()))
-        db.executemany('INSERT OR IGNORE INTO archive VALUES(?,?)',
-                       [(key,pack('<768f',*v)) for key,v in zip(pending,vectors)])
-        db.commit()
+        db.executemany('UPDATE live_docs SET vec=? WHERE digest=?',
+                       [(pack('<768f',*v),key) for key,v in zip(pending,vectors,strict=True)])
         pending.clear()
 
     for key,chunk,*_ in documents():
-        if not db.execute('INSERT OR IGNORE INTO live_docs VALUES(?)',(key,)).rowcount:
+        if not db.execute('INSERT OR IGNORE INTO live_docs(digest) VALUES(?)',(key,)).rowcount:
             continue
         count+=1
-        if not db.execute('SELECT 1 FROM archive WHERE digest=?',(key,)).fetchone():
+        if not exists or not db.execute('SELECT 1 FROM archive WHERE digest=?',(key,)).fetchone():
             pending[key]=chunk
         if len(pending)==8:
             flush()
     flush()
-    if count:
-        db.execute('DELETE FROM archive WHERE digest NOT IN (SELECT digest FROM live_docs)')
-    db.execute('DROP TABLE live_docs')
+    db.execute('SAVEPOINT publish_index')
+    try:
+        db.execute('CREATE TABLE IF NOT EXISTS archive(digest TEXT PRIMARY KEY,vec BLOB)')
+        db.execute('INSERT OR IGNORE INTO archive SELECT digest,vec FROM live_docs WHERE vec IS NOT NULL')
+        if count:
+            db.execute('DELETE FROM archive WHERE digest NOT IN (SELECT digest FROM live_docs)')
+            if db.execute('SELECT count(*) FROM archive').fetchone()[0]!=count:
+                raise ValueError('Index changed during build')
+    except BaseException:
+        db.execute('ROLLBACK TO publish_index')
+        raise
+    finally:
+        db.execute('RELEASE publish_index')
     return count
 
 

@@ -1,6 +1,8 @@
 """Two-person/device confirmation for a single host-selected job. No network listener here."""
 import hashlib
 import json
+import os
+import signal
 import secrets
 import subprocess
 import time
@@ -71,6 +73,36 @@ def decide(db,key,ticket,code):
 def stop(db,key):
     if db.execute("UPDATE gates SET phase='CANCELLED' WHERE job=? AND phase IN ('WAITING','APPROVED')",(key,)).rowcount:
         record(db,key,'CANCELLED')
+
+
+def invalidate_pending(db):
+    """A new login session must never inherit phone approvals."""
+    db.execute('BEGIN IMMEDIATE')
+    for row in db.execute("SELECT job FROM gates WHERE phase IN ('WAITING','APPROVED')").fetchall():
+        stop(db,row[0])
+
+
+class DirectRunner:
+    """Run the direct CLI in its own POSIX session, retaining the run interface."""
+
+    @staticmethod
+    def run(argv, *, env, timeout, check=False):
+        if os.name!='posix':
+            return subprocess.run(argv,env=env,timeout=timeout,check=check)
+        with subprocess.Popen(argv,env=env,start_new_session=True) as proc:
+            try:
+                code=proc.wait(timeout=timeout)
+            except BaseException:
+                try:
+                    os.killpg(proc.pid,signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+                raise
+            result=subprocess.CompletedProcess(argv,code)
+            if check:
+                result.check_returncode()
+            return result
 
 
 def consume(db,key,ticket,spec):

@@ -1,6 +1,8 @@
 # MnemeDock 主線狀態 · 2026-12-23
 
-[PR #1](https://github.com/juhjuhx/MnemeDock/pull/1) 是唯一累積候選。當前接手版本以 [工單 #3](https://github.com/juhjuhx/MnemeDock/issues/3) 的完整 SHA 和 PR HEAD 一致為準。版本不同先停寫並重新核對。舊版 R3 交接已結束。docs/ptc、AS_BUILT、OPERATIONS、REVIEW-R3、Issue #2 和 pickup.py 只供追溯。不可拿舊 lease 執行新任務。
+> 此文件記錄 R7 開工基準。OpenCode 已交回差異，請改讀 [本機部署](INSTALL-R7.md)，勿重跑 #3。
+
+[PR #1](https://github.com/juhjuhx/MnemeDock/pull/1) 是唯一累積候選。部署以最新工單與 PR HEAD 一致為準。舊版 R3 交接已結束。docs/ptc、AS_BUILT、OPERATIONS、REVIEW-R3、Issue #2 和 pickup.py 只供追溯。不可拿舊 lease 執行新任務。
 
 ## 現行架構與責任
 

@@ -9,6 +9,10 @@ import capabilities
 ROOT=Path(__file__).resolve().parent/'.opencode'/'skills'
 
 
+def search_allowed():
+    return os.getenv('DOCK_MCP')=='yes' and os.getenv('DOCK_MCP_SEARCH')=='yes'
+
+
 def handle(message):
     method=message.get('method')
     if 'id' not in message:
@@ -22,7 +26,7 @@ def handle(message):
     elif method=='tools/list':
         data={'tools':[dict(name='guide',description='Read a MnemeDock task guide',
                inputSchema=dict(type='object',properties={'name':{'type':'string','enum':['review','video','delivery','design','research']}},required=['name']))]}
-        if os.getenv('DOCK_MCP_SEARCH')=='yes':
+        if search_allowed():
             data['tools'].append(dict(name='public_search',description='Search public terms only. Never submit private code or credentials.',
                 inputSchema=dict(type='object',properties={'query':{'type':'string','maxLength':300}},required=['query'])))
     elif method=='tools/call':
@@ -31,7 +35,8 @@ def handle(message):
         try:
             if p.get('name')=='guide' and args['name'] in ['review','video','delivery','design','research']:
                 text=(ROOT/('dock-'+args['name'])/'SKILL.md').read_text(encoding='utf8')
-            elif p.get('name')=='public_search' and os.getenv('DOCK_MCP_SEARCH')=='yes' and 0<len(args['query'])<=300:
+            elif (p.get('name')=='public_search' and search_allowed()
+                  and isinstance(args.get('query'),str) and args['query'].strip() and len(args['query'])<=300):
                 text=json.dumps(capabilities.federated(args['query'],'free'),ensure_ascii=False)
             else:
                 raise ValueError

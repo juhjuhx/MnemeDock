@@ -7,7 +7,8 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
-import subprocess
+from subprocess import check_output, PIPE, SubprocessError
+from dispatch import DirectRunner as subprocess
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager, closing
@@ -116,7 +117,7 @@ def request_work(key, withdraw=False):
 
 
 def run(*args):
-    return subprocess.check_output(args, text=True, timeout=45, stderr=subprocess.PIPE).strip()
+    return check_output(args, text=True, timeout=45, stderr=PIPE).strip()
 
 
 def workspace(job):
@@ -188,13 +189,13 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
             config=dict(compaction=dict(auto=True))
             if os.getenv('DOCK_MCP')=='yes':
                 config['mcp']={'dock':dict(type='local',command=[sys.executable,str(Path(__file__).resolve().with_name('dock_mcp.py'))],
-                        environment={'DOCK_MCP_SEARCH':os.getenv('DOCK_MCP_SEARCH','no')},enabled=True)}
+                        environment={'DOCK_MCP':'yes','DOCK_MCP_SEARCH':os.getenv('DOCK_MCP_SEARCH','no')},enabled=True)}
             env['OPENCODE_CONFIG_CONTENT']=pack(config)
         import time
         start=time.monotonic()
         try:
             proc=subprocess.run(command(model,prompt),env=env,timeout=1800,check=False)
-        except (OSError,subprocess.SubprocessError):
+        except (OSError,SubprocessError,KeyboardInterrupt):
             with ledger() as db:
                 dispatch.record(db,key,'UNKNOWN_EXTERNAL_STATE')
             raise
@@ -203,13 +204,13 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
         try:
             stat=run('git','diff','--no-ext-diff','--no-textconv','--shortstat',job['base'],'--')
             receipt=pack(dict(json.loads(receipt),tracked_diff=stat or 'No tracked changes'))
-        except (OSError,subprocess.SubprocessError,StopIteration):
+        except (OSError,SubprocessError,StopIteration):
             pass
         patch=None
         if share_patch:
             try:
                 patch=dispatch.capture(job)
-            except (OSError,subprocess.SubprocessError,ValueError):
+            except (OSError,SubprocessError,ValueError):
                 pass
         with ledger() as db:
             if db.execute("UPDATE jobs SET state=?,receipt=? WHERE id=? AND receipt=?",
@@ -245,7 +246,7 @@ def review(repo, number):
     try:
         ci = get('/commits/'+sha+'/check-runs?per_page=100')
         checks = [(x['name'],x['conclusion'],x['html_url']) for x in ci['check_runs']]
-    except (subprocess.SubprocessError, KeyError):
+    except (SubprocessError, KeyError):
         checks = []
     new = get(endpoint)
     if any(pr[k]['sha'] != new[k]['sha'] for k in ('base','head')):
@@ -346,7 +347,7 @@ def ask(topic, token, question, grant_id=None, selected=None, emit=None,
     if mode not in ('chat','research','generate') or (image and mode!='chat'):
         raise ValueError
     if image:
-        lab.checked_image(image)
+        image=lab.checked_image(image)
     binding=snapshot([mode,selected or routes()['chat'],gateway_id(),image])
     if selected and selected not in studio.choices():
         raise ValueError
@@ -583,7 +584,7 @@ class UI(BaseHTTPRequestHandler):
                 raise ValueError
             obj=json.loads(self.rfile.read(size))
             op=obj['op']
-            if op=='stream' and obj.get('mode','chat')!='chat' and obj.get('confirmed') is not True:
+            if op=='stream' and (obj.get('mode','chat')!='chat' or obj.get('image')) and obj.get('confirmed') is not True:
                 raise ValueError
             if op=='stream':
                 self.send_response(200)
@@ -617,7 +618,7 @@ class UI(BaseHTTPRequestHandler):
                 with ledger() as db:
                     result=studio.plan(db,obj)
             elif op=='models':
-                result=dict(images=bool(os.getenv('DOCK_IMAGE_BASE') and os.getenv('DOCK_IMAGE_MODEL') and os.getenv('DOCK_ALLOW_IMAGES')=='yes'),models=studio.choices(),default=routes()['chat'],repo=os.getenv('DOCK_REPO'))
+                result=dict(images=cap_mod.image_enabled().enabled,models=studio.choices(),default=routes()['chat'],repo=os.getenv('DOCK_REPO'))
             elif op=='routes':
                 result=routes()
             elif op=='search':
@@ -670,6 +671,8 @@ class UI(BaseHTTPRequestHandler):
 
 def serve(browser=False):
     server=ThreadingHTTPServer(('127.0.0.1',8435),UI)
+    with ledger() as db:
+        dispatch.invalidate_pending(db)
     key=secrets.token_urlsafe(24)
     server.key=key.encode()
     print('http://127.0.0.1:8435/  Login:',key,flush=True)

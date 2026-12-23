@@ -10,6 +10,13 @@
 4. 生圖獨立開關。在啟動服務的環境設定 DOCK_ALLOW_IMAGES=yes、DOCK_IMAGE_BASE（含 /v1）、DOCK_IMAGE_MODEL，必要時從私人密鑰管理工具注入 DOCK_IMAGE_KEY。只支援 /images/generations 回傳 PNG b64_json，最大 8 MB，沒有自動下載外部 URL。登入載入對話後可選生圖，另計用量。圖片可點開、下載。UNKNOWN 或網路逾時先重載查紀錄，再查供應方用量，不要直接重送。
 5. 在記憶頁挑選命中片段，帶入聊天才會傳送。要擴到 SymHost 和 Mnemosyne 全庫，在 Setup 填資料庫路徑，準備本機 [Ollama](https://docs.ollama.com/api/embed) nomic-embed-text，執行 `./mneme --index-memory` 並輸入 INDEX。每 800 字一段，向量 768 維。兩個來源會交給本機 11434。僅保存雜湊與向量。來源有變更重跑同指令，未變的內容重用。查詢按現有原文比對，線性掃描取前六段，資料量大會慢。清空來源不等於銷毀舊向量。另可維持現成 Qdrant text_vec。這裡沒有移植完整上游服務或模型權重。
 
+## R7 驗收注意事項
+
+- 聊天圖片仍須確認才送出。主機檢查 JPEG、PNG 標頭及尺寸（每邊最多 8192，總計最多 2400 萬像素），移除 EXIF 等附加資料後才保存與傳送。請先自行校正方向並遮蔽畫面上的敏感資訊。部分特殊格式可能被拒絕，色彩或方向也可能改變。
+- 研究顯示 `NO_EVIDENCE` 時沒有可用來源。斷線時先查紀錄；同頁保留原輸入與模式重送可沿用請求 ID。重載、換裝置或修改輸入可能產生新 ID，不能保證免除第二次計費。
+- 全庫索引先暫存，成功才發布。請預留暫存和寫入空間；失敗時先檢查來源再重建。切換來源只比對目前可讀原文。企劃衝突時先下載草稿；舊稿讀入後按儲存才產生新版。CSV 對公式開頭的欄位加單引號，匯入時仍建議選文字格式。
+- 主機 Web 服務重新啟動會取消待確認及尚未消耗的批准。請回主機重新核對。POSIX 直接施工逾時會終止同群組程序，無法涵蓋已脫離群組的程序或遠端呼叫。Windows 只保證直接程序的逾時處理。若主機異常中斷，先核對程序及工作區，不得自動重送。
+
 ## 讓手機接手工單
 
 主機需事先完成 [Magpie 與 OpenCode 設定](START-HERE.md)。聊天 API 和 CLI provider 各自配置。主機設定相同模型可省掉日常切換。用 PR 頁取得允許的 repo 差異後另按模型審查。把回答轉成工單、核對完整 SHA、送到主機待辦。模型只能看到取得的內容，留意 patch 截斷。
@@ -20,6 +27,6 @@
 
 OpenCode 啟動時要求 auto compaction。設定 DOCK_MCP=yes 再執行 --work 或 --arm 可注入 [本機 MCP](https://opencode.ai/docs/mcp-servers/)，提供五種自製指引。再明確設 DOCK_MCP_SEARCH=yes 才會允許代理直接送出公開搜尋詞，不需逐次 Web 確認，私人任務請保持停用。沒有移植 ChatGPT 帳號權限。各選項 Windows 改用 .\mneme.cmd。
 
-## 讓 OpenCode 接續開發
+## 部署
 
-[工作包和驗收標準](OPENCODE-R7.md)。使用 Git clone 的 PR 分支、乾淨工作樹及已配置主機。執行 --handoff，檢查新目錄與模型後輸入完整工單 ID。只給本機修改權。ZIP 版無法建立 Git worktree。不要執行舊 pickup.py。
+已整合 #3 工程回執。請使用 [部署手冊](INSTALL-R7.md)，不要再執行舊 --handoff。

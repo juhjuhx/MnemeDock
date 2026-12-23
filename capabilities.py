@@ -22,7 +22,8 @@ def search_enabled():
 
 
 def image_enabled():
-    return Capability('image',False,'未授權圖片生成後端')
+    enabled=bool(os.getenv('DOCK_IMAGE_BASE') and os.getenv('DOCK_IMAGE_MODEL') and os.getenv('DOCK_ALLOW_IMAGES')=='yes')
+    return Capability('image',enabled,None if enabled else '未授權圖片生成後端')
 
 
 def image_generate(prompt):

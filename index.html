@@ -154,7 +154,7 @@ async function stream(args){
  const card=node(out,'article','');node(card,'p',args.question)
  const line=node(card,'p',''),reader=response.body.getReader(),decoder=new TextDecoder()
  let buffer='',result
- while(true){
+ try{while(true){
  const chunk=await reader.read()
  if(chunk.done)break
  buffer+=decoder.decode(chunk.value,{stream:true})
@@ -167,7 +167,8 @@ async function stream(args){
  }
  }
  if(!result)throw Error()
- card.remove();return result
+ return result
+ }finally{card.remove()}
 }
 q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&matchMedia('(pointer:fine)').matches){e.preventDefault();el('form').requestSubmit()}}
 select(0)
@@ -261,6 +262,13 @@ function evidence(card,r){
  const {data}=await api('media',{id:r.media_id})
  if(!data)return
  const img=node(card,'img','');img.alt='本輪圖片';img.src=data
+ const enlarge=node(card,'button','開啟大圖')
+ img.onclick=enlarge.onclick=()=>{
+ const dialog=node(document.body,'dialog','')
+ node(dialog,'button','關閉大圖').onclick=()=>dialog.close()
+ const full=img.cloneNode();full.style.cssText='display:block;max-width:85vw;max-height:80vh;object-fit:contain'
+ dialog.append(full);dialog.onclose=()=>dialog.remove();dialog.showModal()
+ }
  const a=node(card,'a','下載圖片');a.href=data;a.download='dock.'+(data.startsWith('data:image/png')?'png':'jpg')
  note.textContent=''
  })
@@ -274,7 +282,7 @@ function table(card,rows){
  for(const cell of cells)node(tr,i?'td':'th',cell)
  })
  node(box,'button','下載 CSV').onclick=()=>{
- const escape=x=>'"'+(/^[=+@\-]/.test(x)?"'":'')+x.replaceAll('"','""')+'"'
+ const escape=x=>'"'+(/^[\s\p{Cc}\p{Cf}]*[=+@\-＝＋＠－]/u.test(x)?"'":'')+x.replaceAll('"','""')+'"'
  download('table.csv','\ufeff'+rows.map(row=>row.map(escape).join(',')).join('\r\n'))
  }
 }
@@ -384,7 +392,11 @@ el('form').onsubmit=e=>{
  if(!pending||Object.keys(payload).some(k=>payload[k]!==pending[k]))
  pending={...payload,id:crypto.randomUUID().replaceAll('-','')}
  const reply=await stream(pending)
- if(reply.status){note.textContent=reply.status+' · 請查詢紀錄與主機設定。';pending=null;return}
+ if(reply.status){
+ note.textContent=reply.status==='NO_EVIDENCE'?'NO_EVIDENCE · 找不到可用來源，未產生結論。':reply.status+' · 請查詢紀錄與主機設定。'
+ if(reply.status!=='UNKNOWN')pending=null
+ return
+ }
  pending=null;q.value='';file.value='';file.onchange();mode.value='chat';await resume();return
  }
  const data=await api(tabs[tab][1],[{}, {q:text},{repo,number},{repo,sha:el('#sha').value.trim(),goal:text},{}][tab])

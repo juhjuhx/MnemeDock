@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 import json
 import os
 import re
+import struct
+import zlib
 import urllib.request
 from urllib.parse import urlsplit
 
@@ -66,9 +68,80 @@ def research(question, model, chat, notify):
             +question+'\n證據：'+json.dumps(rows,ensure_ascii=False))
     result=chat([dict(role='user',content=prompt)],selected=model)
     result.update(info)
-    cited={int(i) for i in re.findall(r'\[(\d{1,5})\]',result.get('answer') or '')}
+    cited={int(i) if len(i)<=5 else 0 for i in re.findall(r'\[(-?\d+)\]',result.get('answer') or '')}
     result['unverified_refs']=not cited or not cited<=set(range(1,len(rows)+1))
     return result
+
+
+def dimensions(width,height):
+    if not (0<width<=8192 and 0<height<=8192 and width*height<=24_000_000):
+        raise ValueError('Invalid image dimensions')
+
+
+def clean_png(raw):
+    pos=8
+    out=bytearray(raw[:pos])
+    pixels=False
+    while pos+12<=len(raw):
+        size,tag=struct.unpack_from('>I4s',raw,pos)
+        end=pos+12+size
+        if end>len(raw) or zlib.crc32(raw[pos+4:end-4])!=int.from_bytes(raw[end-4:end],'big'):
+            raise ValueError('Broken PNG chunk')
+        if pos==8 or tag==b'IHDR':
+            if pos!=8 or tag!=b'IHDR' or size!=13:
+                raise ValueError('Invalid PNG header')
+            dimensions(*struct.unpack_from('>II',raw,pos+8))
+        if tag==b'IDAT' and size:
+            pixels=True
+        if tag in (b'IHDR',b'PLTE',b'tRNS',b'IDAT',b'IEND'):
+            out.extend(raw[pos:end])
+        if tag==b'IEND':
+            if size or not pixels:
+                raise ValueError('Invalid PNG data')
+            return out
+        pos=end
+    raise ValueError('Incomplete PNG')
+
+
+def clean_jpeg(raw):
+    # Strip application/comment segments, including those between progressive scans.
+    pos=2
+    out=bytearray(raw[:pos])
+    frame=scan=False
+    while pos+2<=len(raw):
+        if raw[pos]!=255:
+            break
+        marker=raw[pos+1]
+        if marker==255:
+            pos+=1
+            continue
+        if marker==0xd9 and scan:
+            return out+b'\xff\xd9'
+        size=int.from_bytes(raw[pos+2:pos+4],'big')
+        end=pos+2+size
+        if size<2 or end>len(raw):
+            break
+        if marker in (0xc0,0xc1,0xc2):
+            if frame or size<11:
+                break
+            dimensions(*struct.unpack_from('>HH',raw,pos+5))
+            frame=True
+        elif marker==0xda:
+            if not frame or size<8:
+                break
+            scan=True
+            stop=re.compile(b'\xff[^\x00\xd0-\xd7]').search(raw,end)
+            if not stop:
+                break
+            end=stop.start()
+        elif 0xe0<=marker<=0xef or marker==0xfe:
+            pos=end
+            continue
+        elif marker not in (0xc4,0xdb,0xdd):
+            break
+        out.extend(raw[pos:end])
+        pos=end
+    raise ValueError('Invalid or unsupported JPEG')
 
 
 def checked_image(value,limit=2_000_000):
@@ -79,7 +152,8 @@ def checked_image(value,limit=2_000_000):
     raw=base64.b64decode(encoded,validate=True)
     if not raw.startswith(signatures[mime]) or len(raw)>limit:
         raise ValueError('Unexpected image format')
-    return value
+    clean=clean_png(raw) if mime=='data:image/png' else clean_jpeg(raw)
+    return mime+';base64,'+base64.b64encode(clean).decode()
 
 
 def generate(prompt):

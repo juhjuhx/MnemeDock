@@ -1,14 +1,16 @@
 # MnemeDock
 
+**[R7 本機部署、跨裝置與更換 API / Agent](docs/INSTALL-R7.md)**
+
 單人跨裝置 AI 工作台。用瀏覽器討論方案、查資料、整理影片企劃、審查 GitHub PR，核對工單後再交給本機 OpenCode。Python 3.11+、SQLite、原生 HTML/CSS/JS。日用服務只需標準庫。模型由自選 API 提供。
 
-## 目前唯一的驗收主線
+## 目前的驗收主線
 
-[PR #1](https://github.com/juhjuhx/MnemeDock/pull/1) 是 R3 到 R7 的累積候選，沿用分支 `ptc/task/mobile-hub/r3`。分支名保留相容性。[工單 #3](https://github.com/juhjuhx/MnemeDock/issues/3) 指向當輪基準與剩餘工作。待 OpenCode 回執及獨立審查，不代表已合併或發布。
+[PR #1](https://github.com/juhjuhx/MnemeDock/pull/1) 是 R3 到 R7 的累積候選，沿用分支 `ptc/task/mobile-hub/r3`。分支名保留相容性。[工單 #3](https://github.com/juhjuhx/MnemeDock/issues/3) 保留開發基準。已整合 OpenCode 差異，實機部署另行驗收，尚未合併或發布。
 
 |需要做什麼|入口|
 |---|---|
-|接手施工|[OpenCode 工作包](docs/OPENCODE-R7.md)，從乾淨 Git clone 執行 `./mneme --handoff` 或 `.\mneme.cmd --handoff`。先比對 #3 指定 SHA。需配置主機及 OpenCode，會消耗施工額度。|
+|部署|請依上方 R7 部署手冊使用已驗收的提交，不重跑舊版 --handoff。|
 |了解現行架構|[主線狀態、介面與驗收標準](docs/MAINLINE.md)|
 |首次設定|[A770、M1、Termux 和 Widget](docs/WORKSPACE.md) · [下載候選 ZIP](https://github.com/juhjuhx/MnemeDock/archive/refs/heads/ptc/task/mobile-hub/r3.zip)|
 |聊天與創作|[研究、附件、記憶、企劃和批准工單](docs/DAILY.md)|
