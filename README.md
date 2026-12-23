@@ -1,5 +1,7 @@
 # MnemeDock
 
+**[R5 至 R7 日常使用與設定](docs/DAILY.md)** · [OpenCode 接手驗收](docs/OPENCODE-R7.md)
+
 **[新版 A770、M1、Termux 與影片企劃手冊](docs/WORKSPACE.md)** · [下載 PR 測試版](https://github.com/juhjuhx/MnemeDock/archive/refs/heads/ptc/task/mobile-hub/r3.zip)
 
 在 A770 用 ./mneme 或 .\mneme.cmd 啟動瀏覽器，第二個終端加 --watch 看狀態。首次設定後，Android 在 Termux 輸入 mneme。

@@ -129,6 +129,10 @@ def main():
             with hub.ledger() as db:
                 print(hub.studio.index_memory(db),'段')
         return
+    if '--handoff' in sys.argv:
+        import handoff
+        os.chdir(Path(__file__).resolve().parent)
+        return handoff.start()
     # Never forward a previous local gateway secret to a replacement endpoint.
     if cfg.get('ask_key'):
         os.environ['MAGPIE_KEY']=getpass.getpass('本次 API key > ')

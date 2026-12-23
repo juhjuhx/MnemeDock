@@ -131,3 +131,14 @@ class Lab(unittest.TestCase):
         self.assertIn('tools',init['capabilities'])
         self.assertEqual(len(tools['tools']),1)
         self.assertIn('dock-review',guide['content'][0]['text'])
+
+    def test_handoff(self):
+        import handoff
+        ref='refs/heads/'+handoff.BRANCH
+        head='f'*40
+        with patch('handoff.shutil.which',return_value='opencode'),patch('hub.run',side_effect=['https://github.com/'+handoff.REPO,head,head+' '+ref,'',handoff.BRANCH]),patch('handoff.subprocess.run') as cmd,patch('handoff.os.chdir'),patch('hub.launch') as start:
+            handoff.start()
+            self.assertEqual(cmd.call_args.args[0][:3],['git','worktree','add'])
+            start.assert_called_once()
+        with patch('handoff.shutil.which',return_value='opencode'),patch('hub.run',side_effect=['https://github.com/'+handoff.REPO,head,'other '+ref]),self.assertRaises(ValueError):
+            handoff.start()
