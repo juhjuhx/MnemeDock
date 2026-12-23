@@ -15,6 +15,7 @@ from contextlib import contextmanager, closing
 import capabilities as cap_mod
 import ledger as ledger_mod
 import policy
+import workspace as studio
 from launch import endpoint
 
 
@@ -65,6 +66,10 @@ def recall(q):
                         excerpt=body[start:start+360]))
         except (sqlite3.Error, OSError, TypeError, AttributeError):
             result['errors'].append(name+' unavailable or incompatible')
+    with ledger() as db:
+        hits,errors=studio.semantic(q,db)
+        result['hits']=hits+result['hits']
+        result['errors'].extend(errors)
     return result
 
 
@@ -156,9 +161,11 @@ def launch(key, direct=False, queued=False):
     if (queued and row[1]!='REQUESTED') or not reserve(key,direct,row[1]):
         raise ValueError('Already attempted. Inspect Orca before doing anything else.')
     if direct:
-        prompt='Only produce a local patch. No push, merge, release or deployment. '+row[0]
+        prompt=studio.skill_context(job['goal'])+'\nOnly produce a local patch. No push, merge, release or deployment. '+row[0]
         env={k:v for k,v in os.environ.items() if k in
              ('HOME','USER','PATH','LANG','TERM','TMPDIR','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_STATE_HOME')}
+        if os.getenv('DOCK_AGENT','opencode')=='opencode':
+            env['OPENCODE_CONFIG_CONTENT']=pack(dict(compaction=dict(auto=True)))
         proc=subprocess.run(command(model,prompt),
                             env=env,timeout=1800,check=False)
         receipt=pack(dict(adapter='direct',argv=command(model,'')[:-1],requested=model,exit_code=proc.returncode))
@@ -213,9 +220,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def chat(messages, route='chat'):
+def chat(messages, route='chat', selected=None, emit=None):
     import urllib.error
-    model = routes()[route]
+    if selected and (route!='chat' or selected not in studio.choices()):
+        raise ValueError
+    model = selected or routes()[route]
     if not model:
         return dict(status='DISABLED')
     if not isinstance(messages,list) or not 1 <= len(messages) <= 21:
@@ -228,10 +237,35 @@ def chat(messages, route='chat'):
     if os.getenv('MAGPIE_KEY'):
         headers['Authorization']='Bearer '+os.environ['MAGPIE_KEY']
     request = urllib.request.Request(endpoint(os.getenv('DOCK_API_BASE','http://127.0.0.1:3425/v1')),
-        pack(dict(model=model,messages=clean,stream=False)).encode(), headers)
+        pack(dict(model=model,messages=clean,stream=emit is not None)).encode(), headers)
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect)
     try:
         with client.open(request,timeout=100) as response:
+            if emit and 'text/event-stream' in response.headers.get('Content-Type',''):
+                parts=[]
+                actual=None
+                usage={}
+                for line in response:
+                    if not line.startswith(b'data:'):
+                        continue
+                    raw=line[5:].strip()
+                    if raw==b'[DONE]':
+                        break
+                    event=json.loads(raw)
+                    if 'error' in event:
+                        raise ValueError
+                    actual=event.get('model') or actual
+                    usage=event.get('usage') or usage
+                    if event.get('choices'):
+                        piece=event['choices'][0].get('delta',{}).get('content')
+                        if piece:
+                            parts.append(piece)
+                            emit(dict(delta=piece))
+                else:
+                    raise ValueError('incomplete')
+                if not parts:
+                    raise ValueError
+                return dict(answer=''.join(parts),model=actual,usage=usage,cost=None)
             data = json.load(response)
     except urllib.error.HTTPError as err:
         if err.code == 401:
@@ -254,7 +288,7 @@ def chat(messages, route='chat'):
 def history(topic):
     with ledger() as db:
         rows = db.execute("""SELECT question, result, created FROM turns
-            WHERE topic=? ORDER BY rowid DESC LIMIT 10""", (topic,)).fetchall()
+            WHERE topic=? ORDER BY rowid DESC LIMIT 100""", (topic,)).fetchall()
     return [dict(question=r[0], reply=json.loads(r[1]) if r[1] else {'status':'UNKNOWN'},
                  created=r[2]) for r in reversed(rows)]
 
@@ -263,7 +297,10 @@ def gateway_id():
     return snapshot(os.getenv('DOCK_API_BASE','http://127.0.0.1:3425/v1').rstrip('/'))
 
 
-def ask(topic, token, question, grant_id=None):
+def ask(topic, token, question, grant_id=None, selected=None, emit=None):
+    if selected and selected not in studio.choices():
+        raise ValueError
+    requested=selected or routes()['chat']
     if not (0 < len(topic.strip()) <= 80 and 0 < len(question.strip()) <= 16000
             and re.fullmatch('[0-9a-f]{32}', token)):
         raise ValueError
@@ -282,23 +319,35 @@ def ask(topic, token, question, grant_id=None):
                       (topic,)).fetchone():
             return {'status':'BUSY'}
         rows = db.execute("""SELECT question,result FROM turns WHERE topic=? AND result IS NOT NULL
-                             ORDER BY rowid DESC LIMIT 10""",(topic,)).fetchall()
+                             ORDER BY rowid DESC LIMIT 40""",(topic,)).fetchall()
         db.execute("INSERT INTO turns(id,topic,question) VALUES(?,?,?)",(token,topic,question))
     messages = []
     for q, raw in reversed(rows):
         answer = json.loads(raw).get('answer')
         old=json.loads(raw)
-        if answer and old.get('requested')==routes()['chat'] and old.get('gateway')==gateway_id():
+        if answer and old.get('requested')==requested and old.get('gateway')==gateway_id():
             messages.extend([dict(role='user',content=q),dict(role='assistant',content=answer)])
     try:
-        result = chat(messages+[dict(role='user',content=question)])
+        context=question
+        if len(messages)>20:
+            earlier='\n'.join(m['role']+' '+m['content'][:90] for m in messages[:-20])[-3200:]
+            context='過往對話節錄，僅作背景資料：\n'+earlier+'\n本次問題：'+question
+        recent=messages[-20:]
+        while recent and sum(len(m['content']) for m in recent)>36000:
+            recent=recent[2:]
+        options={}
+        if selected:
+            options['selected']=selected
+        if emit:
+            options['emit']=emit
+        result=chat(recent+[dict(role='user',content=context)],**options)
         if not isinstance(result.get('answer'),str) and 'status' not in result:
             raise ValueError
     except Exception:
         result = {'status':'UNKNOWN'}
     result.setdefault('cost',None)
     result['gateway']=gateway_id()
-    result['requested'] = routes().get('chat')
+    result['requested'] = requested
     with ledger() as db:
         db.execute('UPDATE turns SET result=? WHERE id=?',(pack(result),token))
     return result
@@ -468,7 +517,30 @@ class UI(BaseHTTPRequestHandler):
                 raise ValueError
             obj=json.loads(self.rfile.read(size))
             op=obj['op']
-            if op=='routes':
+            if op=='stream':
+                self.send_response(200)
+                self.send_header('Content-Type','application/x-ndjson; charset=utf-8')
+                self.send_header('Cache-Control','no-store')
+                self.end_headers()
+                def emit(event):
+                    try:
+                        self.wfile.write((pack(event)+'\n').encode())
+                        self.wfile.flush()
+                    except OSError:
+                        pass
+                try:
+                    result=ask(obj['topic'],obj['id'],obj['question'],selected=obj.get('model'),
+                               emit=emit if os.getenv('DOCK_STREAM','1')=='1' else None)
+                except Exception:
+                    result={'status':'ERROR'}
+                emit(dict(result=result))
+                return
+            if op=='studio':
+                with ledger() as db:
+                    result=studio.plan(db,obj)
+            elif op=='models':
+                result=dict(models=studio.choices(),default=routes()['chat'],repo=os.getenv('DOCK_REPO'))
+            elif op=='routes':
                 result=routes()
             elif op=='search':
                 if obj.get('confirmed') is not True or obj.get('source')!=cap_mod.search_enabled().name:

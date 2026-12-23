@@ -8,10 +8,14 @@ import subprocess
 import sys
 import urllib.parse
 import webbrowser
+import socket
+import time
+import shutil
+import sqlite3
 
 URL='http://127.0.0.1:8435/'
 FIELDS=('DOCK_API_BASE','MAGPIE_MODEL','MAGPIE_REVIEW_MODEL','MAGPIE_BUILD_MODEL',
-        'DOCK_PROVIDER','DOCK_AGENT','DOCK_REPO','DOCK_ALLOW_REVIEW','WEB_SEARCH_ENABLED','DOCK_SEARCH')
+        'DOCK_PROVIDER','DOCK_AGENT','DOCK_REPO','DOCK_ALLOW_REVIEW','WEB_SEARCH_ENABLED','DOCK_SEARCH','DOCK_MODELS','DOCK_LOCAL_VECTORS','DOCK_COLLECTION','RECALL_DB','MNEME_DB')
 
 
 def endpoint(base):
@@ -45,10 +49,40 @@ def setup():
     cfg['DOCK_ALLOW_REVIEW']='yes' if cfg['MAGPIE_REVIEW_MODEL'] and input('允許逐次確認後傳送 PR 至上述 API？[y/N] ').lower()=='y' else 'no'
     cfg['DOCK_AGENT']='codex' if input('施工 CLI [opencode/codex] > ').strip()=='codex' else 'opencode'
     cfg['DOCK_PROVIDER']=input('OpenCode provider [magpie] > ').strip() or 'magpie'
-    search=input('搜尋 [1 維基百科 / 2 Brave / Enter 關閉] > ').strip()
-    cfg.update(WEB_SEARCH_ENABLED='1' if search in ('1','2') else '0',DOCK_SEARCH='brave' if search=='2' else 'wiki')
+    cfg['DOCK_MODELS']=input('聊天可切換的其他模型 ID（逗號分隔，選填） > ').strip()
+    search=input('搜尋 [Enter 免費多來源 / 1 維基 / 2 Brave / 3 本機 SearXNG / 0 關閉] > ').strip()
+    cfg.update(WEB_SEARCH_ENABLED='0' if search=='0' else '1',
+               DOCK_SEARCH={'1':'wiki','2':'brave','3':'searx'}.get(search,'free'))
+    if input('連接既有本機記憶庫？[y/N] ').lower()=='y':
+        cfg['RECALL_DB']=input('SymHost recall.db 路徑（選填） > ').strip()
+        cfg['MNEME_DB']=input('Mnemosyne SQLite 路徑（選填） > ').strip()
+        cfg['DOCK_COLLECTION']=input('Qdrant 集合名（選填，需本機 Ollama） > ').strip()
+        cfg['DOCK_LOCAL_VECTORS']='1' if input('將近期 64 筆對話交給本機 Ollama 建向量？[y/N] ').lower()=='y' else '0'
     cfg['ask_key']=input('啟動時詢問 API 金鑰？[y/N] ').lower()=='y'
     return cfg
+
+
+def status(folder,cfg):
+    while True:
+        print('\033[2J\033[HMnemeDock   '+time.strftime('%H:%M:%S')+'   Ctrl+C 離開')
+        for name,port in [('UI',8435),('Magpie',3425),('Ollama',11434),('Qdrant',6333)]:
+            try:
+                with socket.create_connection(('127.0.0.1',port),timeout=.25):
+                    state='listening'
+            except OSError:
+                state='offline'
+            print(f'{name:10} {port:5}  {state}')
+        print('CLI',*[name for name in ('opencode','codex','gh','ssh') if shutil.which(name)])
+        if 'ssh' not in cfg:
+            path=folder/'orders.sqlite'
+            if path.is_file():
+                from contextlib import closing
+                with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)) as db:
+                    print('工單',dict(db.execute('SELECT state,count(*) FROM jobs GROUP BY state')))
+                    print('對話輪數',db.execute('SELECT count(*) FROM turns').fetchone()[0])
+        if '--status' in sys.argv:
+            return
+        time.sleep(3)
 
 
 def main():
@@ -57,6 +91,8 @@ def main():
     folder=Path(os.getenv('DOCK_HOME','~/.mneme-dock')).expanduser()
     folder.mkdir(mode=0o700,parents=True,exist_ok=True)
     path=folder/'profile.json'
+    if {'--status','--watch'} & set(sys.argv):
+        return status(folder,json.loads(path.read_text(encoding='utf8')) if path.exists() else {})
     if not path.exists() or '--setup' in sys.argv:
         cfg=setup()
         tmp=path.with_suffix('.new')
@@ -73,6 +109,9 @@ def main():
                 webbrowser.open(URL)
                 proc.wait()
             raise SystemExit(proc.returncode)
+    if '--enable-search' in sys.argv:
+        cfg.update(WEB_SEARCH_ENABLED='1',DOCK_SEARCH='free')
+        path.write_text(json.dumps(cfg,indent=2),encoding='utf8')
     for key in FIELDS:
         if key in cfg:
             os.environ[key]=cfg[key]

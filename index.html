@@ -1,77 +1,160 @@
 <!doctype html><html lang="zh-Hant"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/dock.svg">
-<meta name="theme-color" content="#12594b">
-<title>MnemeDock</title>
+<meta name="theme-color" content="#12594b"><title>MnemeDock · 工作室</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#193931;font:16px/1.6 system-ui}main{max-width:760px;margin:auto;padding:24px 16px}
-header,nav{display:flex;align-items:center;justify-content:space-between;gap:4px}header{margin:8px 0 20px}b{font-size:24px;letter-spacing:-1px}
-small{color:#557268}button,input,textarea{font:inherit;padding:11px;border-radius:12px;border:1px solid #cdd8cc;min-width:0}
-button{cursor:pointer;background:#12594b;color:white}button:disabled{opacity:.5}input,textarea{display:block;width:100%;margin:9px 0;background:#fffefa}
-nav{border-bottom:1px solid #ccd6ca;margin:18px 0}nav button{padding:10px 4px;flex:1;background:none;color:inherit;border:0;border-radius:0;white-space:nowrap}
-nav .on{box-shadow:inset 0 -3px #12594b;font-weight:bold}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.7 system-ui;background:white;border-radius:15px;padding:16px}pre:empty{display:none}
-form button{width:100%}p{font-size:14px}textarea{resize:vertical}i{color:#cd632b} [hidden]{display:none!important}
+*{box-sizing:border-box}body{margin:0;font:16px/1.65 system-ui,sans-serif;color:#1a302e;background:#fdfdfb;display:grid;grid-template-columns:248px minmax(0,1fr);height:100dvh}
+[hidden]{display:none!important}button,input,select,textarea{font:inherit;min-width:0;color:inherit;border-radius:12px;border:1px solid #dae3de;background:white;padding:8px 12px}
+button{font-size:14px;font-weight:520;cursor:pointer;white-space:nowrap}button:hover{background:#e1ede7}button:disabled{opacity:.55;cursor:wait}
+button:focus-visible,input:focus,select:focus,textarea:focus{outline:2px solid #448771}input,textarea{width:100%}textarea{display:block;resize:vertical}
+aside{display:flex;flex-direction:column;background:#eff3ee;border-right:1px solid #e1e8e3;padding:22px 15px;overflow:auto;gap:14px}
+header,.row{display:flex;align-items:center;gap:8px}header{letter-spacing:-.7px;font-size:21px;padding:0 6px}header img{width:31px}
+nav,#recent{display:grid;gap:3px;min-width:0}nav button,#recent button{text-align:left;background:none;border-color:transparent;overflow:hidden;text-overflow:ellipsis}
+nav button.on,nav button:hover,#recent button:hover{background:#d8e8df;color:#114d41}nav button.on{font-weight:700}
+#recent{overflow:auto;flex:1;align-content:start}aside small{padding-left:12px}summary{cursor:pointer;font-size:14px}
+main{min-height:0;display:flex;flex-direction:column;min-width:0}#bar{padding:12px 4%;border-bottom:1px solid #e8ede9;flex-wrap:wrap}
+#sessions{flex:1;min-width:0}#topic{background:none;border-color:transparent;font-weight:600}#key{width:140px}select{max-width:180px;font-size:14px}
+#scroll{overflow:auto;flex:1;min-height:0}#feed,section{width:min(824px,94%);margin:auto;overflow-wrap:anywhere}
+#tip,small,#note{font-size:13px;color:#5b716a}#tip{text-align:center}#note{margin:5px 0 0;min-height:20px;color:#845328}
+#hero{padding:9vh 0 4vh;text-align:center}h1{letter-spacing:-1px;font-size:clamp(23px,3vw,34px);font-weight:580;margin:14px 0}
+#hero img{width:48px}#hero button{margin:4px;padding:11px 16px}
+section{padding:10px 0 12px}form{border:1px solid #d5dfd8;background:white;border-radius:22px;padding:10px 13px;box-shadow:0 6px 22px #17332b09}
+form textarea{border:0;resize:none;height:82px;padding:6px}form textarea:focus{outline:none}form:focus-within{border-color:#7ca393}
+form input{margin:3px 0}form button,#new,#assess{background:#12594b;color:white;border:0}form button{margin-left:auto;display:block;padding:8px 20px}
+#tools{gap:6px;margin:0 0 8px;flex-wrap:wrap}#tools button,article button{padding:5px 10px;font-size:13px}
+article{line-height:1.8;margin:20px 0;padding-bottom:17px;border-bottom:1px solid #ecf0ed}article p{white-space:pre-wrap}
+#out.chat article>p:first-child{background:#e7f0ea;padding:10px 17px;border-radius:18px 18px 4px 18px;margin-left:auto;width:fit-content;max-width:86%}
+article button{margin:5px 6px 5px 0}article small{display:block}article label{display:flex;gap:8px}article label input{width:18px}article label:has(:checked){text-decoration:line-through;color:#677b74}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf2ef;padding:12px;border-radius:13px;font-size:14px}pre:empty{display:none}
+pre.code{background:#172b2b;color:#ecf4f2;overflow:auto;white-space:pre}a{color:#126556}
+#studio textarea{min-height:38vh}#studio .row{flex-wrap:wrap;margin-top:10px}
+@media(max-width:760px){
+body{grid-template-columns:100%;grid-template-rows:auto minmax(0,1fr)}
+aside{padding:6px 10px;gap:4px;display:grid;grid-template-columns:1fr auto auto;align-items:center}header{font-size:17px}header img{width:23px}
+aside small,#recent{display:none}#new{padding:5px 10px}nav{grid-row:2;grid-column:1/-1;display:flex;justify-content:space-between}
+nav button{padding:5px 9px}details[open]{grid-column:1/-1}#bar{padding:6px 3%;gap:4px}#sessions{flex-basis:100%}
+#model{flex:1}#key{flex:1;width:100px}button,input,select{padding:6px 9px}#hero{padding:3vh 0}
+section{padding-top:4px}form textarea{height:64px}#tip{margin:7px 0}#tools{margin-bottom:5px}}
 </style>
-<style>
-body{background:#edf1ec;color:#183936}main{max-width:850px}header{margin:14px 0 25px}
-header b{letter-spacing:-1.3px;font-size:28px}header i{font-style:normal}
-section,article{background:#fffefa;border:1px solid #dae1d9;padding:16px;border-radius:18px;margin:12px 0}
-nav{gap:2px;background:#dfe7df;border:0;border-radius:14px;padding:4px}
-nav button{border-radius:11px;font-weight:500;font-size:15px}nav .on{background:#fffefa;box-shadow:0 1px 3px #18393618}
-.row{display:flex;gap:8px;align-items:center}.row input{flex:1}
-.row button{white-space:nowrap;background:transparent;color:#19584d}
-p{color:#506b63}#out{overflow-wrap:anywhere}pre{background:#f4f6f1;padding:10px}
-article p{white-space:pre-wrap;font-size:16px;color:inherit}
-article p:first-child{color:#337367;border-left:3px solid #9bc8b5;padding-left:12px}
-#note{color:#95520d}label,small{font-size:13px}textarea{min-height:120px}
-#tools button{flex:1}#sources a{color:#12594b;overflow-wrap:anywhere}#tools{margin-top:10px}
-article label{display:flex;gap:8px;font-size:16px;align-items:start;padding:8px 0}
-article label input{width:20px;height:20px;flex-shrink:0;margin:2px}
-article label:has(:checked){text-decoration:line-through;color:#657972}
-article button{margin:6px 6px 6px 0}#sources article{overflow-wrap:anywhere}
-button:focus-visible,input:focus,textarea:focus{outline:2px solid #e69352}
-</style>
-<main><header><b><i>◩</i> MnemeDock</b><small>私人工作台</small></header>
-<div class="row"><input id="key" type="password" placeholder="主機登入碼" aria-label="登入碼" autocomplete="off">
-<button id="lock">鎖定</button></div>
-<details><summary>模型路由</summary><button id="routes">查看主機設定</button><pre id="models"></pre></details>
-<nav></nav>
-<div id="tools" class="row"><button id="search">查資料</button><button id="list">整理待辦</button></div>
-<div id="sources"></div>
+<aside><header><img src="/dock.svg" alt=""><b>MnemeDock</b></header>
+<button id="new">＋ 新對話</button><nav></nav><small>最近對話</small><div id="recent"></div>
+<details><summary>模型與連線</summary><button id="routes">查看主機設定</button><pre id="models"></pre></details></aside>
+<main><div class="row" id="bar">
 <div id="sessions" class="row"><input id="topic" aria-label="對話名稱" list="topics" value="日常" maxlength="80"><datalist id="topics"></datalist><button id="resume">載入對話</button></div>
-<p id="tip"></p><div id="out" aria-live="polite"></div>
-<section><form>
-<input id="repo" placeholder="owner/repo" aria-label="儲存庫"><input id="pr" type="number" min="1" placeholder="PR 編號" aria-label="PR">
-<input id="sha" placeholder="完整 base SHA" aria-label="SHA"><textarea rows="3" aria-label="內容"></textarea>
+<select id="model" aria-label="聊天模型"><option value="">預設模型</option></select>
+<input id="key" type="password" placeholder="主機登入碼" aria-label="登入碼" autocomplete="off">
+<button id="lock">鎖定</button></div>
+<div id="scroll"><div id="feed"><p id="tip"></p>
+<div id="hero"><img src="/dock.svg" alt=""><h1>今天想做什麼？</h1>
+<button id="video">影片企劃</button><button id="compare">比較方案</button><button id="inspect">審查變更</button></div>
+<div id="studio" hidden><h2>影片企劃</h2><small id="project"></small>
+<textarea id="script" aria-label="影片企劃草稿"></textarea>
+<div class="row"><button id="save">儲存企劃</button><button id="sendplan">帶入對話</button><button id="export">下載 Markdown</button><button id="close">關閉</button></div></div>
+<div id="sources"></div><div id="out" aria-live="polite" class="chat"></div></div></div>
+<section><div id="tools" class="row"><button id="search">查資料</button><button id="list">整理待辦</button><button id="edit">企劃本</button></div>
+<form><input id="repo" placeholder="owner/repo" aria-label="儲存庫"><input id="pr" type="number" min="1" placeholder="PR 編號" aria-label="PR">
+<input id="sha" placeholder="完整 base SHA" aria-label="SHA"><textarea id="message" rows="3" aria-label="內容"></textarea>
 <button>送出</button></form>
 <p id="note" role="status"></p>
 <button id="assess" hidden>送出這份差異給模型審查</button></section></main>
 <script>
+
 const el=s=>document.querySelector(s), tabs=[
-['聊天','ask','同名對話在主機保存。最近十輪會送至已設定的 API，模型可能位於雲端。','傳送','輸入問題，或改用新名稱開一段對話'],
+['聊天','ask','主機保留紀錄。發問會附上同路由近期對話與較早節錄。','傳送','輸入問題，或改用新名稱開一段對話'],
 ['記憶','memory','只查本機的對話和檔案索引。結果不會自動送給模型。','查詢','搜尋過去的決策或檔案內容'],
 ['PR','review','讀取 GitHub 差異與檢查紀錄。模型審查需另行啟用。','取得證據'],
 ['草稿','draft','建立後請在主機的隔離工作區批准派工。','儲存工單','列出目標、允許修改的檔案與驗收方式'],
 ['工單','jobs','顯示最近 30 筆。回合結束仍需核對變更與測試。','重新整理']]
 let tab=0,busy=false,review=null,pending=null
-const out=el('#out'),q=el('textarea'),btn=el('form button'),note=el('#note'),topic=el('#topic')
+const out=el('#out'),q=el('#message'),btn=el('form button'),note=el('#note'),topic=el('#topic')
 function node(parent,tag,text){
  const n=document.createElement(tag);n.textContent=text;parent.append(n);return n
 }
 function clear(){el('#sources').replaceChildren();el('#models').textContent='';out.replaceChildren();note.textContent='';review=null;el('#assess').hidden=true}
 function select(i){
- if(busy)return
- tab=i;clear()
+ if(busy)return false
+ if(!hideStudio())return false
+ tab=i;clear();el('#hero').hidden=i!==0;out.className=i===0?'chat':''
  el('#sessions').hidden=el('#tools').hidden=i!==0
  el('#tip').textContent=tabs[i][2];btn.textContent=tabs[i][3]
  el('#repo').hidden=![2,3].includes(i);el('#pr').hidden=i!==2;el('#sha').hidden=i!==3
  q.hidden=i===2||i===4;q.value='';q.placeholder=tabs[i][4]||''
- el('nav').childNodes.forEach((b,j)=>b.className=j===i?'on':'')
+ el('nav').childNodes.forEach((b,j)=>b.className=j===i?'on':'');return true
 }
 tabs.forEach(([name],i)=>{let b=node(el('nav'),'button',name);b.onclick=()=>select(i)})
+function bottom(){el('#scroll').scrollTop=el('#scroll').scrollHeight}
+async function models(){
+ const data=await api('models'),m=el('#model'),old=m.value
+ m.replaceChildren()
+ node(m,'option',data.default||'未設定模型').value=''
+ for(const name of data.models)if(name!==data.default)node(m,'option',name).value=name
+ if(data.models.includes(old))m.value=old
+ if(!el('#repo').value)el('#repo').value=data.repo||''
+}
+el('#key').addEventListener('change',()=>{if(el('#key').value)models().catch(()=>{})})
+el('#key').onkeydown=e=>{if(e.key==='Enter')perform(resume)}
+el('#new').onclick=()=>{
+ if(!select(0))return;topic.value='新對話 '+new Date().toLocaleString('zh-TW',{hour12:false});topic.focus();topic.select()
+}
+el('#compare').onclick=()=>{q.value='請比較以下方案，列出成本、限制、證據和建議。\n';q.focus()}
+el('#inspect').onclick=()=>select(2)
+let revision=0,project='',saved=''
+const script=el('#script')
+function hideStudio(){
+ if(!el('#studio').hidden&&script.value!==saved&&!confirm('放棄尚未儲存的企劃？'))return false
+ el('#studio').hidden=true;script.value='';saved='';return true
+}
+window.onbeforeunload=e=>{if(script.value!==saved){e.preventDefault();e.returnValue=true}}
+function openStudio(extra=''){
+ if(!hideStudio())return
+ perform(async()=>{
+ project=topic.value.trim()
+ if(!project){note.textContent='請填對話名稱';return}
+ const r=await api('studio',{topic:project})
+ if(!Number.isInteger(r.version))throw Error()
+ revision=r.version; saved=r.body
+ script.value=(revision?saved:'# '+project+'\n\n## 題目、受眾與片長\n\n## 核心觀點與引用\n\n## 分鏡表\n時碼 | 口白 | A-roll | B-roll | 收音與字幕\n--- | --- | --- | --- | ---\n00:00 | | | |\n\n## 補拍清單\n- [ ] \n\n## 剪輯與交付規格\n')+(extra?'\n\n'+extra:'')
+ el('#project').textContent=project+' · 版本 '+revision
+ el('#studio').hidden=false;el('#hero').hidden=true;el('#scroll').scrollTop=0;note.textContent='儲存在主機，按帶入對話才會放進輸入框。'
+ })
+}
+el('#edit').onclick=el('#video').onclick=()=>openStudio()
+el('#save').onclick=()=>perform(async()=>{
+ const r=await api('studio',{topic:project,version:revision,body:script.value})
+ if(r.status==='CONFLICT'){note.textContent='另一裝置已更新，先下載你的草稿再重新開啟。';return}
+ if(!Number.isInteger(r.version))throw Error()
+ revision=r.version;saved=r.body;el('#project').textContent=project+' · 版本 '+revision;note.textContent='已儲存'
+})
+el('#sendplan').onclick=()=>{q.value='請依以下企劃補完逐段時碼、口白、鏡位、收音與補拍清單。\n'+script.value;q.focus()}
+el('#close').onclick=()=>{if(hideStudio())el('#hero').hidden=!!out.childNodes.length}
+el('#export').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([script.value],{type:'text/markdown;charset=utf-8'}))
+ a.download='MnemeDock-plan.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+async function stream(args){
+ const response=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op:'stream',...args})})
+ if(!response.ok)throw Error()
+ el('#hero').hidden=true
+ const card=node(out,'article','');node(card,'p',args.question)
+ const line=node(card,'p',''),reader=response.body.getReader(),decoder=new TextDecoder()
+ let buffer='',result
+ while(true){
+ const chunk=await reader.read()
+ if(chunk.done)break
+ buffer+=decoder.decode(chunk.value,{stream:true})
+ const parts=buffer.split('\n');buffer=parts.pop()
+ for(const part of parts){
+ const event=JSON.parse(part)
+ if(event.delta){line.append(document.createTextNode(event.delta));bottom()}
+ if(event.result)result=event.result
+ }
+ }
+ if(!result)throw Error()
+ card.remove();return result
+}
+q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&matchMedia('(pointer:fine)').matches){e.preventDefault();el('form').requestSubmit()}}
 select(0)
-el('#lock').onclick=()=>{el('#key').value='';q.value='';clear();location.reload()}
+el('#lock').onclick=()=>{el('#key').value='';q.value='';saved=script.value;clear();location.reload()}
 for(const id of ['#topic','#repo','#pr','#key'])el(id).oninput=clear
 async function api(op,args={}){
  const r=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op,...args})})
@@ -81,7 +164,7 @@ async function api(op,args={}){
 async function perform(action){
  if(busy)return
  busy=true
- const controls=document.querySelectorAll('input,textarea,button:not(#lock)')
+ const controls=document.querySelectorAll('input,textarea,select,button:not(#lock)')
  controls.forEach(x=>x.disabled=true);note.textContent='處理中…'
  try{await action()}catch{note.textContent='連線失敗，請確認登入碼和隧道。重送前請查詢原紀錄。'}
  finally{busy=false;controls.forEach(x=>x.disabled=false)}
@@ -91,7 +174,7 @@ el('#routes').onclick=()=>perform(async()=>{
  el('#models').textContent=['聊天','審查','施工'].map((label,i)=>label+' · '+(m[['chat','review','build'][i]]||'未設定')).join('\n')+'\n僅顯示設定，尚未驗證可用額度。'
 })
 function draftFrom(text,repo='',sha=''){
- select(3);el('#repo').value=repo;el('#sha').value=sha;q.value=text.slice(0,4000)
+ if(!select(3))return;el('#repo').value=repo;el('#sha').value=sha;q.value=text.slice(0,4000)
  note.textContent='請核對目標、範圍及 SHA。'+(text.length>4000?'內容已截短。':'尚未派工。')
  q.focus()
 }
@@ -101,18 +184,19 @@ el('#search').onclick=()=>perform(async()=>{
  const cap=(await api('capabilities')).search
  if(!cap.enabled){note.textContent=cap.reason;return}
  const box=el('#sources');box.replaceChildren()
- if(!confirm('只傳送下列搜尋詞給 '+(cap.name==='wiki'?'中文維基百科':'Brave Search（可能計費）')+'？\n'+query)){
+ if(!confirm('只傳送下列搜尋詞給 '+(({wiki:'中文維基百科',free:'維基百科、GitHub、Hacker News（已裝 DDGS 時也會查 Bing、DuckDuckGo）',searx:'本機 SearXNG',brave:'Brave Search（可能計費）'})[cap.name])+'？\n'+query)){
  note.textContent='已取消搜尋';return}
  const data=await api('search',{query,source:cap.name,confirmed:true})
  if(data.status!=='OK'){note.textContent='搜尋未完成，請檢查服務設定。';return}
+ el('#hero').hidden=true;el('#scroll').scrollTop=0
  for(const hit of data.results){
  const a=node(box,'article',''),link=node(a,'a',hit.title)
  link.href=hit.url;link.target='_blank';link.rel='noopener noreferrer'
- node(a,'p',hit.snippet)
+ node(a,'small',hit.source||data.source);node(a,'p',hit.snippet)
  const b=node(a,'button','附到輸入框')
  b.onclick=()=>{q.value+='\n[外部資料，僅作參考] '+hit.title+' '+hit.url+'\n'+hit.snippet;b.disabled=true}
  }
- note.textContent=data.results.length+' 筆結果。附上來源後仍需按傳送。'
+ note.textContent=data.results.length+' 筆結果。附上來源後仍需按傳送。'+(data.errors?.length?'未回應 '+data.errors.join(', '):'')
 })
 el('#list').onclick=()=>{
  q.value='將以下內容整理為待辦清單。每行用 - [ ] 開頭，一行一件，保留日期與負責人，不要臆測。\n'+q.value
@@ -120,8 +204,12 @@ el('#list').onclick=()=>{
 }
 function answer(card,text){
  if(typeof text!=='string')return
- if(!/^- \[ \] /m.test(text)){node(card,'p',text);return}
+ if(text.includes('`'+'`'+'`')){
+ text.split('`'+'`'+'`').forEach((part,i)=>{if(i%2)node(card,'pre',part).className='code';else answer(card,part)});return
+ }
+ if(!/^(?:- \[ \] |#{1,3} )/m.test(text)){node(card,'p',text);return}
  for(const line of text.split('\n')){
+ if(/^#{1,3} /.test(line)){node(card,'h3',line.replace(/^#+ /,''));continue}
  if(!line.startsWith('- [ ] ')){node(card,'p',line);continue}
  const label=node(card,'label','')
  node(label,'input','').type='checkbox'
@@ -130,19 +218,25 @@ function answer(card,text){
  node(card,'small','勾選只在本頁有效')
 }
 async function resume(){
+ await models()
  const names=await api('topics')
+ el('#recent').replaceChildren()
+ for(const name of names)node(el('#recent'),'button',name).onclick=()=>{if(!hideStudio())return;select(0);topic.value=name;perform(resume)}
  el('#topics').replaceChildren()
  for(const name of names)node(el('#topics'),'option',name).value=name
  const list=await api('history',{topic:topic.value.trim()})
  clear()
+ el('#hero').hidden=!!list.length||!el('#studio').hidden
  for(const item of list){
  const card=node(out,'article','')
  node(card,'p',item.question)
  answer(card,item.reply.answer||item.reply.status)
+ if(item.reply.answer)node(card,'button','加入企劃').onclick=()=>openStudio(item.reply.answer)
  if(item.reply.answer)node(card,'button','用回答建單').onclick=()=>draftFrom(item.reply.answer)
  node(card,'button','轉成草稿').onclick=()=>draftFrom(item.question)
  node(card,'small',item.created+' UTC · '+(item.reply.model||'模型未回報')+' · '+(item.reply.usage?.total_tokens??'未知')+' tokens')
  }
+ bottom()
  note.textContent=list.length?'已載入 '+list.length+' 輪 · '+(list.at(-1).reply.model||list.at(-1).reply.status||'未知'):'尚無紀錄'
 }
 el('#resume').onclick=()=>perform(resume)
@@ -163,16 +257,16 @@ el('form').onsubmit=e=>{
  if(tab===0){
  const name=topic.value.trim()
  if(!text||!name){note.textContent='請輸入對話名稱和問題。';return}
- if(!pending||pending.topic!==name||pending.question!==text)
- pending={question:text,topic:name,id:crypto.randomUUID().replaceAll('-','')}
- const reply=await api('ask',pending)
+ if(!pending||pending.topic!==name||pending.question!==text||pending.model!==el('#model').value)
+ pending={model:el('#model').value,question:text,topic:name,id:crypto.randomUUID().replaceAll('-','')}
+ const reply=await stream(pending)
  if(reply.status){note.textContent=reply.status+' · 請查詢紀錄與主機設定。';pending=null;return}
  pending=null;q.value='';await resume();return
  }
  const data=await api(tabs[tab][1],[{}, {q:text},{repo,number},{repo,sha:el('#sha').value.trim(),goal:text},{}][tab])
  clear()
  if(tab===1&&data.hits){
- for(const hit of data.hits){const a=node(out,'article','');node(a,'small',hit.source+' · '+hit.ref+' #'+hit.step);node(a,'p',hit.excerpt)}
+ for(const hit of data.hits){const a=node(out,'article','');node(a,'small',hit.source+' · '+hit.ref+' #'+hit.step);node(a,'p',hit.excerpt);node(a,'button','帶入聊天').onclick=()=>{select(0);q.value='[記憶資料 '+hit.source+' '+hit.ref+']\n'+hit.excerpt;q.focus()}}
  node(out,'pre',data.hits.length+' 筆 '+data.errors.join(' · '))
  }else if(tab===4&&Array.isArray(data)){
  if(!data.length)node(out,'p','尚未建立工單')
