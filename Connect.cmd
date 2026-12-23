@@ -1,0 +1,4 @@
+@echo off
+setlocal DisableDelayedExpansion
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $f=Join-Path $HOME '.mneme-client-windows'; if(Test-Path -LiteralPath $f){$h=(Get-Content -LiteralPath $f -Raw).Trim()}else{$h=Read-Host 'SSH user@host'}; if($h -cnotmatch '^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$'){throw 'Invalid SSH target'}; $s=Start-Process ssh.exe -ArgumentList @('-NT','-o','ForwardAgent=no','-o','ExitOnForwardFailure=yes','-o','ServerAliveInterval=30','-L','127.0.0.1:8435:127.0.0.1:8435',$h) -PassThru; for($i=0;$i -lt 60;$i++){if($s.HasExited){throw 'SSH stopped'}; if(Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8435 -State Listen -OwningProcess $s.Id -ErrorAction SilentlyContinue){Set-Content -LiteralPath $f -Value $h -Encoding ascii; Start-Process 'http://127.0.0.1:8435/'; exit 0}; Start-Sleep 1}; Stop-Process -InputObject $s; throw 'SSH timeout'"
+if errorlevel 1 pause

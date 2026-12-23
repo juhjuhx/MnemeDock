@@ -1,0 +1,156 @@
+"""Two-person/device confirmation for a single host-selected job. No network listener here."""
+import hashlib
+import json
+import os
+import signal
+import secrets
+import subprocess
+import time
+
+
+def migrate(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS gates(
+        job TEXT PRIMARY KEY, ticket TEXT UNIQUE, spec TEXT, code_hash TEXT,
+        expires INTEGER, failures INTEGER DEFAULT 0, phase TEXT)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS timeline(
+        seq INTEGER PRIMARY KEY, job TEXT, phase TEXT, stamp TEXT DEFAULT CURRENT_TIMESTAMP)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS patches(
+        job TEXT PRIMARY KEY, digest TEXT, diff TEXT, extra TEXT)""")
+
+
+def record(db,key,phase):
+    db.execute('INSERT INTO timeline(job,phase) VALUES(?,?)',(key,phase))
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def gate(db,key,spec):
+    db.execute('BEGIN IMMEDIATE')
+    row=db.execute('SELECT state FROM jobs WHERE id=?',(key,)).fetchone()
+    if not row or row[0]!='REQUESTED':
+        raise ValueError('Request withdrawn')
+    now=int(time.time())
+    active=db.execute("SELECT 1 FROM gates WHERE expires>? AND phase IN ('WAITING','APPROVED')",(now,)).fetchone()
+    if active:
+        raise ValueError('A confirmation is already active')
+    ticket=secrets.token_hex(16)
+    code=secrets.token_hex(6)
+    db.execute("INSERT OR REPLACE INTO gates VALUES(?,?,?,?,?,0,'WAITING')",
+               (key,ticket,json.dumps(spec,ensure_ascii=False),digest(ticket+code),now+300))
+    record(db,key,'WAITING')
+    return ticket,code
+
+
+def inspect(db,key):
+    row=db.execute("SELECT ticket,spec,expires,phase FROM gates WHERE job=?",(key,)).fetchone()
+    history=db.execute("SELECT phase,stamp FROM timeline WHERE job=? ORDER BY seq DESC LIMIT 25",(key,)).fetchall()
+    patch=db.execute("SELECT digest,diff,extra FROM patches WHERE job=?",(key,)).fetchone()
+    result=dict(events=[list(r) for r in history],patch=dict(patch) if patch else None)
+    if row and row[3] in ('WAITING','APPROVED') and row[2]>time.time():
+        result.update(ticket=row[0],spec=json.loads(row[1]),expiry=row[2],phase=row[3])
+    return result
+
+
+def decide(db,key,ticket,code):
+    db.execute('BEGIN IMMEDIATE')
+    row=db.execute("""SELECT code_hash,failures FROM gates JOIN jobs ON gates.job=jobs.id
+        WHERE job=? AND ticket=? AND phase='WAITING' AND expires>? AND jobs.state='REQUESTED'""",
+        (key,ticket,time.time())).fetchone()
+    if not row:
+        return 'STALE'
+    if not secrets.compare_digest(digest(ticket+code.strip()),row[0]):
+        phase='CANCELLED' if row[1]>=2 else 'WAITING'
+        db.execute("UPDATE gates SET phase=?,failures=failures+1 WHERE job=?",(phase,key))
+        record(db,key,'CODE_REJECTED')
+        return 'BAD_CODE'
+    db.execute("UPDATE gates SET phase='APPROVED',code_hash='' WHERE job=?",(key,))
+    record(db,key,'APPROVED')
+    return 'APPROVED'
+
+
+def stop(db,key):
+    if db.execute("UPDATE gates SET phase='CANCELLED' WHERE job=? AND phase IN ('WAITING','APPROVED')",(key,)).rowcount:
+        record(db,key,'CANCELLED')
+
+
+def invalidate_pending(db):
+    """A new login session must never inherit phone approvals."""
+    db.execute('BEGIN IMMEDIATE')
+    for row in db.execute("SELECT job FROM gates WHERE phase IN ('WAITING','APPROVED')").fetchall():
+        stop(db,row[0])
+
+
+class DirectRunner:
+    """Run the direct CLI in its own POSIX session, retaining the run interface."""
+
+    @staticmethod
+    def run(argv, *, env, timeout, check=False):
+        if os.name!='posix':
+            return subprocess.run(argv,env=env,timeout=timeout,check=check)
+        with subprocess.Popen(argv,env=env,start_new_session=True) as proc:
+            try:
+                code=proc.wait(timeout=timeout)
+            except BaseException:
+                try:
+                    os.killpg(proc.pid,signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+                raise
+            result=subprocess.CompletedProcess(argv,code)
+            if check:
+                result.check_returncode()
+            return result
+
+
+def consume(db,key,ticket,spec):
+    db.execute('BEGIN IMMEDIATE')
+    row=db.execute("SELECT spec FROM gates WHERE job=? AND ticket=? AND phase='APPROVED' AND expires>?",
+                   (key,ticket,time.time())).fetchone()
+    if not row or json.loads(row[0])!=spec:
+        return False
+    if db.execute("""UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE',receipt=?
+            WHERE id=? AND state='REQUESTED' AND receipt IS NULL""",
+            (json.dumps({'adapter':'direct'}),key)).rowcount!=1:
+        return False
+    db.execute("UPDATE gates SET phase='CONSUMED' WHERE job=?",(key,))
+    record(db,key,'LAUNCH_INTENT')
+    return True
+
+
+def wait(ledger,key,spec,recheck):
+    with ledger() as db:
+        ticket,code=gate(db,key,spec)
+    print('單次批准碼（五分鐘）',code,flush=True)
+    try:
+        for _ in range(300):
+            with ledger() as db:
+                row=db.execute("SELECT phase FROM gates WHERE job=? AND ticket=? AND expires>?",
+                               (key,ticket,time.time())).fetchone()
+            if not row or row[0]=='CANCELLED':
+                return False
+            if row[0]=='APPROVED':
+                if not recheck():
+                    return False
+                with ledger() as db:
+                    return consume(db,key,ticket,spec)
+            time.sleep(1)
+        return False
+    finally:
+        with ledger() as db:
+            if db.execute("UPDATE gates SET phase='CANCELLED' WHERE ticket=? AND phase IN ('WAITING','APPROVED')",(ticket,)).rowcount:
+                record(db,key,'CANCELLED')
+
+
+def capture(job):
+    # Only tracked changes. New files are listed but their contents are never copied.
+    def git(*args):
+        return subprocess.check_output(['git',*args],timeout=15,stderr=subprocess.PIPE)
+    raw=git('diff','--no-ext-diff','--no-textconv',job['base'],'--')
+    names=git('ls-files','--others','--exclude-standard','-z')
+    extra=[x.decode('utf8','replace') for x in names.split(b'\0') if x]
+    if len(raw)>128000 or len(names)>8000:
+        raise ValueError('Patch too large')
+    return hashlib.sha256(raw).hexdigest(),raw.decode('utf8','replace'),json.dumps(extra,ensure_ascii=False)
