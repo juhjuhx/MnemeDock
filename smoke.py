@@ -38,7 +38,9 @@ class Model(http.server.BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(dict(choices=[dict(message=dict(content=answer))],model='demo')).encode())
 
 fixture="""
-import os, hub, capabilities
+import os, hub, capabilities, portal
+portal.config=lambda:dict(label='DemoHost',projects={'Studio':'example/demo'})
+portal.progress=lambda repo,run:dict(repo=repo,latest=dict(sha='abcdef',date='today',title='demo update'),pulls=[],ci=[],errors=[])
 from pathlib import Path
 enabled=capabilities.search_enabled
 capabilities.search_enabled=lambda: enabled() if Path(os.environ['DOCK_HOME'],'ready').exists() else capabilities.Capability('wiki',False,'Setup')
@@ -92,6 +94,13 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             page.click('form button')
             page.wait_for_selector('#note:has-text("連線失敗")')
             page.fill('#key',token)
+            page.click('#monitor')
+            page.wait_for_selector('#sources:has-text("DemoHost")')
+            page.fill('#message','Studio 進度如何')
+            page.click('form button')
+            page.wait_for_selector('#sources:has-text("demo update")')
+            assert not seen
+            page.fill('#message','hello')
             page.click('#search')
             page.wait_for_selector('#note:has-text("Setup")')
             Path(d,'ready').touch()

@@ -44,7 +44,7 @@ section{padding-top:4px}form textarea{height:64px}#tip{margin:7px 0}#tools{margi
 <div id="sessions" class="row"><input id="topic" aria-label="對話名稱" list="topics" value="日常" maxlength="80"><datalist id="topics"></datalist><button id="resume">載入對話</button></div>
 <select id="model" aria-label="聊天模型"><option value="">預設模型</option></select>
 <input id="key" type="password" placeholder="主機登入碼" aria-label="登入碼" autocomplete="off">
-<button id="lock">鎖定</button></div>
+<button id="monitor" title="主機狀態與專案">主機</button><button id="lock">鎖定</button></div>
 <div id="scroll"><div id="feed"><p id="tip"></p>
 <div id="hero"><img src="/dock.svg" alt=""><h1>今天想做什麼？</h1>
 <button id="video">影片企劃</button><button id="compare">比較方案</button><button id="inspect">審查變更</button></div>
@@ -361,6 +361,62 @@ async function resume(){
  note.textContent=list.length?'已載入 '+list.length+' 輪 · '+(list.at(-1).reply.model||list.at(-1).reply.status||'未知'):'尚無紀錄'
 }
 el('#resume').onclick=()=>perform(resume)
+async function monitor(){
+ const d=await api('dashboard')
+ if(!d.nodes){note.textContent='主機設定錯誤，請檢查 portal.json';return}
+ clear();el('#hero').hidden=true
+ const box=el('#sources')
+ for(const n of d.nodes){
+ const a=node(box,'article','')
+ node(a,'h3',n.label)
+ if(n.offline){node(a,'p','無法取得狀態，請查 SSH 或遠端設定');continue}
+ node(a,'p','偵測到的程序　'+(n.processes?.join('、')||(n.processes?'無':'未知')))
+ node(a,'small','可執行工具　'+(n.installed.join('、')||'無'))
+ node(a,'p',Object.entries(n.ports).map(([k,v])=>k+(v?' ●':' ○')).join('　'))
+ }
+ node(box,'small','● 本機埠有回應，○ 未連上。程序存在不代表正在施工，Node 包裝的 CLI 可能無法辨識。')
+ node(box,'button','重新整理').onclick=()=>perform(monitor)
+ for(const [alias,repo] of Object.entries(d.projects))
+ node(box,'button',alias).onclick=()=>perform(()=>showProject(repo))
+ node(box,'button','回對話').onclick=()=>perform(resume)
+ note.textContent='更新於 '+new Date(d.at*1000).toLocaleTimeString()
+ el('#scroll').scrollTop=0
+}
+el('#monitor').onclick=()=>perform(monitor)
+async function showProject(repo,question='',number=0){
+ const d=await api('project',{repo,question,number})
+ if(!d.repo){
+ note.textContent='無法讀取或專案不明。可按「主機」選專案，或加 /chat 空格當一般訊息傳送。';return}
+ clear();el('#hero').hidden=true
+ const box=el('#sources'),a=node(box,'article','')
+ node(a,'h3',d.repo)
+ if(d.evidence){
+ const e=d.evidence
+ node(a,'small','PR #'+number+' · '+(e.head||e.status))
+ const detail=node(a,'details','')
+ node(detail,'summary','查看差異和檢查紀錄')
+ node(detail,'pre',JSON.stringify(e,null,2))
+ if(e.head){
+ review={repo:d.repo,number,head:e.head,snapshot:e.snapshot}
+ if(d.can_review)el('#assess').hidden=false
+ else node(a,'p','目前僅允許讀取。主機未開啟這個專案的模型審查。')
+ }
+ }else{
+ if(d.latest)node(a,'p','預設分支 · '+d.latest.sha+' · '+d.latest.date+'\n'+d.latest.title)
+ node(a,'small','最近更新的開放 PR（最多十筆），點選取得差異')
+ for(const pr of d.pulls||[]){
+ const b=node(a,'button','#'+pr.number+' '+pr.title+' · '+pr.head)
+ b.style.whiteSpace='normal'
+ b.onclick=()=>perform(()=>showProject(d.repo,'',pr.number))
+ }
+ if(d.pulls?.length===0)node(a,'p','沒有開放中的 PR')
+ for(const c of d.ci||[])node(a,'p','全庫 CI · '+c.name+' · '+c.head+' · '+c.state)
+ if(d.errors?.length)node(a,'small','未取得 '+d.errors.join(', ')+'，請檢查 gh 登入和權限')
+ }
+ node(a,'button','回對話').onclick=()=>perform(resume)
+ note.textContent='唯讀查詢，未傳送給模型。'
+ el('#scroll').scrollTop=0
+}
 el('#assess').onclick=()=> {
  if(!review||!confirm('將此 PR 的檔案名稱、差異與 CI 資料交給已設定的 API，可能使用雲端模型及付費額度。確定送出？'))return
  perform(async()=>{
@@ -368,7 +424,7 @@ el('#assess').onclick=()=> {
  if(result.status==='STALE')clear()
  node(out,'pre',result.answer||result.status)
  if(result.answer)node(out,'button','用審查結果建單').onclick=()=>draftFrom(result.answer,review.repo,review.head)
- note.textContent='模型建議僅供參考，請核對最新版本。'
+ note.textContent='模型建議僅供參考，請核對最新版本。';bottom()
  })
 }
 el('form').onsubmit=e=>{
@@ -379,6 +435,13 @@ el('form').onsubmit=e=>{
  const name=topic.value.trim()
  if(!text||!name){note.textContent='請輸入對話名稱和問題。';return}
  const kind=mode.value,f=file.files[0]
+ if(kind==='chat'&&!f&&!text.startsWith('/chat ')){
+ if(/^(?:\/?status|主機狀態|主机状态|有哪些代理在跑)[？?]?$/i.test(text))return monitor()
+ if(/^(?:\/repo|\/review)\s|進度|进度|審查|审查|回審|查專案|查项目|PR\s*#?\d+/i.test(text)){
+ const match=text.match(/(?:PR\s*#?|#)\s*(\d+)/i)
+ return showProject('',text,match?Number(match[1]):0)
+ }
+ }
  if(f&&kind!=='chat'){note.textContent='附件只適用於聊天，請先移除。';return}
  if(kind==='research'&&text.length>300){note.textContent='公開研究問題限 300 字';return}
  if(kind==='research'&&!confirm('將問題和模型產生的補查詞送到搜尋服務，最多呼叫兩次模型，可能計費。請勿包含私人內容。'))return
@@ -386,7 +449,7 @@ el('form').onsubmit=e=>{
  if(f&&!confirm('附件會保存在主機並送到聊天模型。文字也可能出現在後續上下文。圖片請先移除定位等中繼資料。'))return
  let part
  try{part=await attachment(f)}catch{note.textContent='請選 PNG/JPEG 2 MB 以內，或純文字、MD、SRT、CSV、JSON 64 KB 以內。';return}
- const question=text+(part.suffix||'')
+ const question=text.replace(/^\/chat /,'')+(part.suffix||'')
  if(question.length>16000){note.textContent='文字合計上限 16000 字';return}
  const payload={model:el('#model').value,question,topic:name,mode:kind,image:part.image,confirmed:true}
  if(!pending||Object.keys(payload).some(k=>payload[k]!==pending[k]))

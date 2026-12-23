@@ -17,6 +17,7 @@ import capabilities as cap_mod
 import ledger as ledger_mod
 import policy
 import dispatch
+import portal
 import lab
 import workspace as studio
 from launch import endpoint
@@ -425,7 +426,7 @@ def snapshot(data):
 
 
 def assess(repo, number, head, expected):
-    if os.getenv('DOCK_ALLOW_REVIEW') != 'yes' or repo != os.getenv('DOCK_REPO'):
+    if not portal.allowed(repo,send=True):
         return {'status':'DISABLED'}
     evidence = review(repo, number)
     if snapshot(evidence) != expected or evidence.get('head') != head or evidence.get('status') != 'EVIDENCE_ONLY':
@@ -604,7 +605,19 @@ class UI(BaseHTTPRequestHandler):
                     result={'status':'ERROR'}
                 emit(dict(result=result))
                 return
-            if op=='media':
+            if op=='dashboard':
+                result=portal.dashboard()
+            elif op=='project':
+                repo=obj.get('repo') or portal.resolve(obj.get('question',''))
+                if not portal.allowed(repo):
+                    result=dict(status='NOT_ALLOWED')
+                elif obj.get('number'):
+                    evidence=review(repo,obj['number'])
+                    evidence['snapshot']=snapshot(evidence)
+                    result=dict(repo=repo,evidence=evidence,can_review=portal.allowed(repo,send=True))
+                else:
+                    result=portal.progress(repo,run)
+            elif op=='media':
                 with ledger() as db:
                     row=db.execute('SELECT data FROM media WHERE id=?',(obj['id'],)).fetchone()
                     result={'data':row[0]} if row else {'status':'UNKNOWN'}
@@ -630,7 +643,7 @@ class UI(BaseHTTPRequestHandler):
             elif op=='jobs':
                 with ledger() as db:
                     result=[dict(r) for r in db.execute("SELECT * FROM jobs ORDER BY state='REQUESTED' DESC,rowid DESC LIMIT 30")]
-            elif op=='review' and os.getenv('DOCK_REPO')==obj.get('repo') and obj.get('repo'):
+            elif op=='review' and portal.allowed(obj.get('repo')):
                 result=review(obj['repo'],obj['number'])
                 result['snapshot']=snapshot(result)
             elif op=='assess':

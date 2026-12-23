@@ -1,12 +1,16 @@
 # MnemeDock
 
+**[R8 手機一行安裝、桌面雙擊與主機面板](docs/R8.md)**
+
+已有主機的裝置直接開瀏覽器。遠端 Windows 用 Connect.cmd，macOS 用 Connect.command。手機安裝一次後輸入 mneme。開啟「主機」查看工具與專案，或在聊天輸入「專案別名 進度」或「審查 專案別名 PR #7」。Orca 與模型審查都是選配。
+
 **[R7 本機部署、跨裝置與更換 API / Agent](docs/INSTALL-R7.md)**
 
 單人跨裝置 AI 工作台。用瀏覽器討論方案、查資料、整理影片企劃、審查 GitHub PR，核對工單後再交給本機 OpenCode。Python 3.11+、SQLite、原生 HTML/CSS/JS。日用服務只需標準庫。模型由自選 API 提供。
 
 ## 目前的驗收主線
 
-[PR #1](https://github.com/juhjuhx/MnemeDock/pull/1) 是 R3 到 R7 的累積候選，沿用分支 `ptc/task/mobile-hub/r3`。分支名保留相容性。[工單 #3](https://github.com/juhjuhx/MnemeDock/issues/3) 保留開發基準。已整合 OpenCode 差異，實機部署另行驗收，尚未合併或發布。
+[PR #1](https://github.com/juhjuhx/MnemeDock/pull/1) 是 R3 到 R8 的累積候選，沿用分支 `ptc/task/mobile-hub/r3`。分支名保留相容性。[工單 #3](https://github.com/juhjuhx/MnemeDock/issues/3) 保留開發基準。已整合 OpenCode 差異，實機部署另行驗收，尚未合併或發布。
 
 |需要做什麼|入口|
 |---|---|
