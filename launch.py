@@ -120,6 +120,15 @@ def main():
         if key in cfg:
             os.environ[key]=cfg[key]
     endpoint(os.environ['DOCK_API_BASE'])
+    if '--index-memory' in sys.argv:
+        import hub
+        if not any(os.getenv(k) for k in ('RECALL_DB','MNEME_DB')):
+            raise ValueError('Set up a memory source first')
+        print('全部已設定來源將切段送至本機 Ollama，向量保存在 orders.sqlite。')
+        if input('輸入 INDEX 確認 > ')=='INDEX':
+            with hub.ledger() as db:
+                print(hub.studio.index_memory(db),'段')
+        return
     # Never forward a previous local gateway secret to a replacement endpoint.
     if cfg.get('ask_key'):
         os.environ['MAGPIE_KEY']=getpass.getpass('本次 API key > ')
@@ -128,7 +137,7 @@ def main():
     if cfg.get('DOCK_SEARCH')=='brave' and not os.getenv('BRAVE_SEARCH_KEY'):
         os.environ['BRAVE_SEARCH_KEY']=getpass.getpass('Brave Search API key > ')
     import hub
-    if '--work' in sys.argv:
+    if {'--work','--arm'} & set(sys.argv):
         with hub.ledger() as db:
             jobs=db.execute("SELECT id,payload FROM jobs WHERE state='REQUESTED' ORDER BY rowid LIMIT 20").fetchall()
         for i,(job_id,raw) in enumerate(jobs,1):
@@ -142,7 +151,8 @@ def main():
         if not workspace.is_absolute():
             raise ValueError('Expected absolute workspace')
         os.chdir(workspace)
-        return hub.launch(key,direct=True,queued=queued)
+        return hub.launch(key,direct=True,queued=queued,armed='--arm' in sys.argv,
+                          share_patch='--share-patch' in sys.argv)
     hub.serve(browser=True)
 
 

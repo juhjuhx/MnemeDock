@@ -15,6 +15,8 @@ from contextlib import contextmanager, closing
 import capabilities as cap_mod
 import ledger as ledger_mod
 import policy
+import dispatch
+import lab
 import workspace as studio
 from launch import endpoint
 
@@ -36,6 +38,9 @@ def ledger():
             created TEXT DEFAULT CURRENT_TIMESTAMP)""")
         db.execute("CREATE INDEX IF NOT EXISTS topic_idx ON turns(topic)")
         ledger_mod._migrate(db)
+        dispatch.migrate(db)
+        db.execute("CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, data TEXT)")
+        db.execute("CREATE TABLE IF NOT EXISTS bindings(id TEXT PRIMARY KEY,digest TEXT)")
         yield db
 
 
@@ -93,7 +98,9 @@ def prepare(repo, sha, goal):
 def reserve(key, direct=False, expected="DRAFT"):
     with ledger() as db:
         return db.execute("""UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE', receipt=?
-            WHERE id=? AND state=? AND state IN ('DRAFT','REQUESTED')""",(pack(dict(adapter='direct')) if direct else None,key,expected)).rowcount == 1
+            WHERE id=? AND state=? AND state IN ('DRAFT','REQUESTED')
+            AND NOT EXISTS (SELECT 1 FROM gates WHERE gates.job=jobs.id AND phase IN ('WAITING','APPROVED')
+                AND expires>CAST(strftime('%s','now') AS INTEGER))""",(pack(dict(adapter='direct')) if direct else None,key,expected)).rowcount == 1
 
 
 def request_work(key, withdraw=False):
@@ -102,6 +109,8 @@ def request_work(key, withdraw=False):
     with ledger() as db:
         db.execute("UPDATE jobs SET state=? WHERE id=? AND state=? AND receipt IS NULL",
                    (after,key,before))
+        if withdraw:
+            dispatch.stop(db,key)
         row=db.execute("SELECT state FROM jobs WHERE id=?",(key,)).fetchone()
         return dict(state=row[0] if row else 'UNKNOWN_JOB')
 
@@ -137,7 +146,7 @@ def command(model,prompt):
     return ['opencode','run','--model',provider+'/'+model,prompt]
 
 
-def launch(key, direct=False, queued=False):
+def launch(key, direct=False, queued=False, armed=False, share_patch=False):
     with ledger() as db:
         row = db.execute('SELECT payload,state FROM jobs WHERE id=?',(key,)).fetchone()
     if not row:
@@ -153,32 +162,64 @@ def launch(key, direct=False, queued=False):
     branch=workspace(job)
     print(command(model,'')[:-1] if direct else 'Orca with its configured OpenCode provider')
     print(pack(job), ascii(branch), flush=True)
+    if share_patch:
+        print('將儲存追蹤檔案差異和新檔名，持有登入碼的裝置皆可讀取。')
     print('Job ID:',key,flush=True)
     if input('Confirm isolated sandbox, budget and permissions. Type job ID: ') != key:
         return
     if workspace(job) != branch:
         raise ValueError('Branch changed')
-    if (queued and row[1]!='REQUESTED') or not reserve(key,direct,row[1]):
+    if armed:
+        if not direct or row[1]!='REQUESTED':
+            raise ValueError('Phone approval requires requested direct work')
+        spec=dict(branch=branch,argv=command(model,'')[:-1],repo=job['repo'],base=job['base'],
+                  id=key,goal=job['goal'],share_patch=share_patch,timeout=1800)
+        if not dispatch.wait(ledger,key,spec,lambda: workspace(job)==branch):
+            print('Cancelled or expired')
+            return
+    elif (queued and row[1]!='REQUESTED') or not reserve(key,direct,row[1]):
         raise ValueError('Already attempted. Inspect Orca before doing anything else.')
     if direct:
         prompt=studio.skill_context(job['goal'])+'\nOnly produce a local patch. No push, merge, release or deployment. '+row[0]
         env={k:v for k,v in os.environ.items() if k in
              ('HOME','USER','PATH','LANG','TERM','TMPDIR','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_STATE_HOME')}
         if os.getenv('DOCK_AGENT','opencode')=='opencode':
-            env['OPENCODE_CONFIG_CONTENT']=pack(dict(compaction=dict(auto=True)))
-        proc=subprocess.run(command(model,prompt),
-                            env=env,timeout=1800,check=False)
-        receipt=pack(dict(adapter='direct',argv=command(model,'')[:-1],requested=model,exit_code=proc.returncode))
+            import sys
+            config=dict(compaction=dict(auto=True))
+            if os.getenv('DOCK_MCP')=='yes':
+                config['mcp']={'dock':dict(type='local',command=[sys.executable,str(Path(__file__).resolve().with_name('dock_mcp.py'))],
+                        environment={'DOCK_MCP_SEARCH':os.getenv('DOCK_MCP_SEARCH','no')},enabled=True)}
+            env['OPENCODE_CONFIG_CONTENT']=pack(config)
+        import time
+        start=time.monotonic()
+        try:
+            proc=subprocess.run(command(model,prompt),env=env,timeout=1800,check=False)
+        except (OSError,subprocess.SubprocessError):
+            with ledger() as db:
+                dispatch.record(db,key,'UNKNOWN_EXTERNAL_STATE')
+            raise
+        receipt=pack(dict(adapter='direct',duration_s=round(time.monotonic()-start,2),argv=command(model,'')[:-1],requested=model,exit_code=proc.returncode))
         state='TURN_ENDED' if proc.returncode==0 else 'UNKNOWN_EXTERNAL_STATE'
         try:
             stat=run('git','diff','--no-ext-diff','--no-textconv','--shortstat',job['base'],'--')
             receipt=pack(dict(json.loads(receipt),tracked_diff=stat or 'No tracked changes'))
         except (OSError,subprocess.SubprocessError,StopIteration):
             pass
+        patch=None
+        if share_patch:
+            try:
+                patch=dispatch.capture(job)
+            except (OSError,subprocess.SubprocessError,ValueError):
+                pass
         with ledger() as db:
             if db.execute("UPDATE jobs SET state=?,receipt=? WHERE id=? AND receipt=?",
                           (state,receipt,key,pack(dict(adapter="direct")))).rowcount != 1:
                 raise ValueError('Inspect concurrent update')
+            dispatch.record(db,key,state)
+            if patch:
+                db.execute('INSERT INTO patches VALUES(?,?,?,?)',(key,*patch))
+            elif share_patch:
+                dispatch.record(db,key,'PATCH_UNAVAILABLE')
         print(state)
         return
     reply = json.loads(run('orca','agent','launch','--agent','opencode',
@@ -220,7 +261,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def chat(messages, route='chat', selected=None, emit=None):
+def chat(messages, route='chat', selected=None, emit=None, image=None):
     import urllib.error
     if selected and (route!='chat' or selected not in studio.choices()):
         raise ValueError
@@ -233,6 +274,9 @@ def chat(messages, route='chat', selected=None, emit=None):
         if m['role'] != ('assistant' if i%2 else 'user') or not isinstance(m['content'],str):
             raise ValueError
     clean = [dict(role=m['role'],content=m['content']) for m in messages]
+    if image:
+        clean[-1]['content']=[dict(type='text',text=clean[-1]['content']),
+                              dict(type='image_url',image_url=dict(url=lab.checked_image(image)))]
     headers = {'Content-Type':'application/json'}
     if os.getenv('MAGPIE_KEY'):
         headers['Authorization']='Bearer '+os.environ['MAGPIE_KEY']
@@ -297,7 +341,13 @@ def gateway_id():
     return snapshot(os.getenv('DOCK_API_BASE','http://127.0.0.1:3425/v1').rstrip('/'))
 
 
-def ask(topic, token, question, grant_id=None, selected=None, emit=None):
+def ask(topic, token, question, grant_id=None, selected=None, emit=None,
+        mode='chat',image=None):
+    if mode not in ('chat','research','generate') or (image and mode!='chat'):
+        raise ValueError
+    if image:
+        lab.checked_image(image)
+    binding=snapshot([mode,selected or routes()['chat'],gateway_id(),image])
     if selected and selected not in studio.choices():
         raise ValueError
     requested=selected or routes()['chat']
@@ -312,6 +362,9 @@ def ask(topic, token, question, grant_id=None, selected=None, emit=None):
         previous = db.execute('SELECT topic, question, result FROM turns WHERE id=?',
                               (token,)).fetchone()
         if previous:
+            saved=db.execute('SELECT digest FROM bindings WHERE id=?',(token,)).fetchone()
+            if saved and saved[0]!=binding:
+                raise ValueError
             if tuple(previous[:2]) != (topic, question):
                 raise ValueError
             return json.loads(previous[2]) if previous[2] else {'status':'UNKNOWN'}
@@ -320,12 +373,13 @@ def ask(topic, token, question, grant_id=None, selected=None, emit=None):
             return {'status':'BUSY'}
         rows = db.execute("""SELECT question,result FROM turns WHERE topic=? AND result IS NOT NULL
                              ORDER BY rowid DESC LIMIT 40""",(topic,)).fetchall()
+        db.execute('INSERT INTO bindings VALUES(?,?)',(token,binding))
         db.execute("INSERT INTO turns(id,topic,question) VALUES(?,?,?)",(token,topic,question))
     messages = []
     for q, raw in reversed(rows):
         answer = json.loads(raw).get('answer')
         old=json.loads(raw)
-        if answer and old.get('requested')==requested and old.get('gateway')==gateway_id():
+        if answer and old.get('mode')!='generate' and old.get('requested')==requested and old.get('gateway')==gateway_id():
             messages.extend([dict(role='user',content=q),dict(role='assistant',content=answer)])
     try:
         context=question
@@ -340,15 +394,27 @@ def ask(topic, token, question, grant_id=None, selected=None, emit=None):
             options['selected']=selected
         if emit:
             options['emit']=emit
-        result=chat(recent+[dict(role='user',content=context)],**options)
+        if mode=='research':
+            result=lab.research(question,selected,chat,emit or (lambda event: None))
+        elif mode=='generate':
+            result=lab.generate(question)
+        else:
+            if image:
+                options['image']=image
+            result=chat(recent+[dict(role='user',content=context)],**options)
         if not isinstance(result.get('answer'),str) and 'status' not in result:
             raise ValueError
     except Exception:
         result = {'status':'UNKNOWN'}
+    result['mode']=mode
     result.setdefault('cost',None)
     result['gateway']=gateway_id()
     result['requested'] = requested
     with ledger() as db:
+        media=result.pop('media',None) or image
+        if media:
+            db.execute('INSERT INTO media VALUES(?,?)',(token,media))
+            result['media_id']=token
         db.execute('UPDATE turns SET result=? WHERE id=?',(pack(result),token))
     return result
 
@@ -493,7 +559,7 @@ class UI(BaseHTTPRequestHandler):
     def send(self,data,kind='application/json'):
         self.send_response(200)
         self.send_header('Cache-Control','no-store')
-        self.send_header('Content-Security-Policy',"default-src 'none'; manifest-src 'self'; img-src 'self'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'none'; manifest-src 'self'; img-src 'self' data:; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
         self.send_header('Content-Type',kind+'; charset=utf-8')
         self.end_headers()
         self.wfile.write(data.encode())
@@ -513,10 +579,12 @@ class UI(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             size=int(self.headers['Content-Length'])
-            if not 0<size<=131072:
+            if not 0<size<=3000000:
                 raise ValueError
             obj=json.loads(self.rfile.read(size))
             op=obj['op']
+            if op=='stream' and obj.get('mode','chat')!='chat' and obj.get('confirmed') is not True:
+                raise ValueError
             if op=='stream':
                 self.send_response(200)
                 self.send_header('Content-Type','application/x-ndjson; charset=utf-8')
@@ -529,17 +597,27 @@ class UI(BaseHTTPRequestHandler):
                     except OSError:
                         pass
                 try:
-                    result=ask(obj['topic'],obj['id'],obj['question'],selected=obj.get('model'),
+                    result=ask(obj['topic'],obj['id'],obj['question'],selected=obj.get('model'),mode=obj.get('mode','chat'),image=obj.get('image'),
                                emit=emit if os.getenv('DOCK_STREAM','1')=='1' else None)
                 except Exception:
                     result={'status':'ERROR'}
                 emit(dict(result=result))
                 return
-            if op=='studio':
+            if op=='media':
+                with ledger() as db:
+                    row=db.execute('SELECT data FROM media WHERE id=?',(obj['id'],)).fetchone()
+                    result={'data':row[0]} if row else {'status':'UNKNOWN'}
+            elif op=='inspect':
+                with ledger() as db:
+                    result=dispatch.inspect(db,obj['job_id'])
+            elif op=='decide':
+                with ledger() as db:
+                    result=dict(status=dispatch.decide(db,obj['job_id'],obj['ticket'],obj['code']))
+            elif op=='studio':
                 with ledger() as db:
                     result=studio.plan(db,obj)
             elif op=='models':
-                result=dict(models=studio.choices(),default=routes()['chat'],repo=os.getenv('DOCK_REPO'))
+                result=dict(images=bool(os.getenv('DOCK_IMAGE_BASE') and os.getenv('DOCK_IMAGE_MODEL') and os.getenv('DOCK_ALLOW_IMAGES')=='yes'),models=studio.choices(),default=routes()['chat'],repo=os.getenv('DOCK_REPO'))
             elif op=='routes':
                 result=routes()
             elif op=='search':
