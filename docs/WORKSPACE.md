@@ -2,6 +2,8 @@
 
 這個版本適合單人使用。A770 是常開的電腦，顯卡不必負責推論。M1 和 Android 打開的都是 A770 上的同一個網頁。先在 A770 用 Chrome 聊一輪，成功後再設定遠端。
 
+跨機換路徑、搬家及雲端選項見 [部署計畫](DEPLOYMENT.md)。現行驗收依 [主線狀態](MAINLINE.md)。
+
 ## 1. 在 A770 打開
 
 安裝 Python 3.11 或更新版。解壓 [PR 測試版](https://github.com/juhjuhx/MnemeDock/archive/refs/heads/ptc/task/mobile-hub/r3.zip)，在目錄裡執行以下指令。無需安裝 Node、Docker 或前端套件。

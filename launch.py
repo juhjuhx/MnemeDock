@@ -92,7 +92,13 @@ def status(folder,cfg):
 def main():
     if sys.version_info<(3,11):
         raise SystemExit('Python 3.11+ required')
-    folder=Path(os.getenv('DOCK_HOME','~/.mneme-dock')).expanduser()
+    folder=Path(os.getenv('DOCK_HOME','~/.mneme-dock')).expanduser().resolve()
+    if {'--export-personal','--import-personal'} & set(sys.argv[1:]):
+        import portable
+        try:
+            return portable.main(folder,sys.argv[1:])
+        except (ValueError,OSError,sqlite3.Error) as exc:
+            raise SystemExit(f'資料未轉入，請核對來源與新目錄 ({exc})') from exc
     folder.mkdir(mode=0o700,parents=True,exist_ok=True)
     path=folder/'profile.json'
     if {'--status','--watch'} & set(sys.argv):
@@ -130,6 +136,7 @@ def main():
                 print(hub.studio.index_memory(db),'段')
         return
     if '--handoff' in sys.argv:
+        os.environ["DOCK_HOME"]=str(folder)
         import handoff
         os.chdir(Path(__file__).resolve().parent)
         return handoff.start()
@@ -154,6 +161,7 @@ def main():
         workspace=Path(input('獨立 dock/ 工作區的絕對路徑 > ').strip()).expanduser()
         if not workspace.is_absolute():
             raise ValueError('Expected absolute workspace')
+        os.environ["DOCK_HOME"]=str(folder)
         os.chdir(workspace)
         return hub.launch(key,direct=True,queued=queued,armed='--arm' in sys.argv,
                           share_patch='--share-patch' in sys.argv)
