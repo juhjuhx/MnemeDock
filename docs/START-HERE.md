@@ -1,3 +1,5 @@
+# [請先閱讀新版工作台手冊](WORKSPACE.md)
+
 # MnemeDock 雙機使用手冊
 
 [下載測試版 ZIP](https://github.com/juhjuhx/MnemeDock/archive/refs/heads/ptc/task/mobile-hub/r3.zip) 後解壓。每台需要 [Python 3.11+](https://www.python.org/downloads/)，Windows 安裝時啟用 py 或 Python PATH。服務不需要 pip 或 Docker。若 OS 阻擋未簽署腳本，檢查來源後在解壓目錄用 python3 launch.py 或 py -3 -X utf8 launch.py，無須關閉系統保護。
@@ -20,7 +22,7 @@
 |審查|例如 group/review。確定整組供應者皆可接收程式碼才選 y。每次傳送前仍需確認。|
 |施工|例如 group/build。核對 [Magpie 的 OpenCode 設定](https://usemagpie.ai/docs/opencode-models) 和 OpenCode 的 /models。清單若顯示 magpie/group/build，這裡只填 group/build，provider 填 magpie。|
 |執行工具|預設 [OpenCode](https://opencode.ai/docs/cli/)。可選 [Codex CLI](https://developers.openai.com/codex/noninteractive/)，此時施工模型填該 CLI 支援的 ID，沿用其帳號，不經上述聊天 API。更換後重建草稿。|
-|搜尋|選 1 只查中文維基百科，選 2 用 [Brave Search](https://api-dashboard.search.brave.com/documentation/services/web-search) 查網路，可能計費。|
+|搜尋|按 Enter 啟用免費多來源，選 0 停用，選 1 只查中文維基百科，選 2 用 [Brave Search](https://api-dashboard.search.brave.com/documentation/services/web-search) 查網路，可能計費。|
 |API 金鑰|有需要才選 y，每次啟動隱藏輸入。不可填在 API URL。Brave 金鑰獨立輸入。|
 
 保留終端，開 http://127.0.0.1:8435/ ，輸入終端 Login 後的暫時碼。每次主機重啟更新。不要在公開留言貼出登入碼。Setup 前先關閉原 Start。非機密設定在 ~/.mneme-dock/profile.json，對話與工單明文保存在同目錄 orders.sqlite。暫時碼屬單人共享工作區，沒有多人帳戶。模型帳號在 Magpie 管理。更換聊天 endpoint 不會改寫 CLI 的 provider。更換 provider 必須在 OpenCode 預先配置，不能以路由名稱推斷模型有工具能力。
@@ -35,7 +37,7 @@
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8435:127.0.0.1:8435 user@host
 ```
 
-或將包內 MnemeDock.sh 複製至 Termux 的 ~/.shortcuts/MnemeDock.sh，執行 chmod 700 ~/.shortcuts/MnemeDock.sh，透過 Widget 啟動。首次輸入 SSH 位置，以後保存在 ~/.mneme-ssh-target。SSH 終端按 Ctrl+C 斷線。手機無需保存模型金鑰。
+或將包內 MnemeDock.sh 複製至 Termux 的 ~/.shortcuts/MnemeDock.sh，執行 chmod 700 ~/.shortcuts/MnemeDock.sh，透過 Widget 啟動。首次輸入 SSH 位置，以後保存在 ~/.mneme-ssh-target。手動前景轉送按 Ctrl+C，Widget 版用 mneme --stop 斷線。手機無需保存模型金鑰。
 
 ## 3. 第一輪驗收
 

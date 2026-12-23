@@ -15,6 +15,14 @@ class Studio(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    def test_easy_setup(self):
+        import launch
+        with patch('builtins.input',side_effect=['1','','group/test','','','','','','']):
+            cfg=launch.setup()
+        self.assertEqual(cfg['MAGPIE_BUILD_MODEL'],'group/test')
+        self.assertEqual(cfg['DOCK_ALLOW_REVIEW'],'no')
+        self.assertEqual(cfg['DOCK_SEARCH'],'free')
+
     def test_version(self):
         with hub.ledger() as db:
             args=dict(topic='movie',body='story',version=0)

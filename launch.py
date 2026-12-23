@@ -42,13 +42,17 @@ def setup():
     base=input('聊天 API base [http://127.0.0.1:3425/v1] > ').strip() or 'http://127.0.0.1:3425/v1'
     endpoint(base)
     cfg={'DOCK_API_BASE':base}
-    for k,label in [('MAGPIE_MODEL','聊天模型 ID'),('DOCK_REPO','可讀 GitHub owner/repo'),
-                    ('MAGPIE_REVIEW_MODEL','審查模型 ID（留空禁止送出 PR）'),
-                    ('MAGPIE_BUILD_MODEL','施工模型 ID，不含 provider')]:
-        cfg[k]=input(label+' > ').strip()
-    cfg['DOCK_ALLOW_REVIEW']='yes' if cfg['MAGPIE_REVIEW_MODEL'] and input('允許逐次確認後傳送 PR 至上述 API？[y/N] ').lower()=='y' else 'no'
-    cfg['DOCK_AGENT']='codex' if input('施工 CLI [opencode/codex] > ').strip()=='codex' else 'opencode'
-    cfg['DOCK_PROVIDER']=input('OpenCode provider [magpie] > ').strip() or 'magpie'
+    cfg['MAGPIE_MODEL']=input('聊天模型 ID（如 group/chat） > ').strip()
+    cfg['DOCK_REPO']=input('可讀 GitHub owner/repo（選填） > ').strip()
+    if cfg['MAGPIE_MODEL'] and input('沿用此模型給 OpenCode 和審查？[Y/n] ').lower()!='n':
+        cfg.update(MAGPIE_REVIEW_MODEL=cfg['MAGPIE_MODEL'],MAGPIE_BUILD_MODEL=cfg['MAGPIE_MODEL'],
+                   DOCK_AGENT='opencode',DOCK_PROVIDER='magpie')
+    else:
+        cfg['MAGPIE_REVIEW_MODEL']=input('審查模型 ID（選填） > ').strip()
+        cfg['MAGPIE_BUILD_MODEL']=input('施工模型 ID，不含 provider（選填） > ').strip()
+        cfg['DOCK_AGENT']='codex' if input('施工 CLI [opencode/codex] > ').strip()=='codex' else 'opencode'
+        cfg['DOCK_PROVIDER']=input('OpenCode provider [magpie] > ').strip() or 'magpie'
+    cfg['DOCK_ALLOW_REVIEW']='yes' if cfg['DOCK_REPO'] and cfg['MAGPIE_REVIEW_MODEL'] and input('允許逐次確認後傳送 PR 至上述 API？[y/N] ').lower()=='y' else 'no'
     cfg['DOCK_MODELS']=input('聊天可切換的其他模型 ID（逗號分隔，選填） > ').strip()
     search=input('搜尋 [Enter 免費多來源 / 1 維基 / 2 Brave / 3 本機 SearXNG / 0 關閉] > ').strip()
     cfg.update(WEB_SEARCH_ENABLED='0' if search=='0' else '1',

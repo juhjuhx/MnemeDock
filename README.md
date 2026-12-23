@@ -1,5 +1,9 @@
 # MnemeDock
 
+**[新版 A770、M1、Termux 與影片企劃手冊](docs/WORKSPACE.md)** · [下載 PR 測試版](https://github.com/juhjuhx/MnemeDock/archive/refs/heads/ptc/task/mobile-hub/r3.zip)
+
+在 A770 用 ./mneme 或 .\mneme.cmd 啟動瀏覽器，第二個終端加 --watch 看狀態。首次設定後，Android 在 Termux 輸入 mneme。
+
 自用的手機工作台，Python 3.11+，執行服務只用標準庫。無 Docker、無自動索引、無新排程。單人本機原型，請勿公開服務或共用帳號。
 
 ## 目前可試用的版本
@@ -25,7 +29,7 @@ python3 hub.py
 ssh -N -L 127.0.0.1:8435:127.0.0.1:8435 user@host
 ```
 
-只在可信任的單人主機執行。登入碼每次重開重置，SSH 中斷後請重連。聊天與工單持續以明文保存在 ~/.mneme-dock/orders.sqlite，沒有自動到期，請勿填入機密。鎖定只清空頁面，重啟主機程式才會撤銷登入碼。手機和電腦連同一服務，輸入同一對話名稱後按「載入對話」。畫面只讀最近十輪，發問會帶入最近十筆已回傳紀錄中的有效問答。相同請求 ID 不重複送出，重整分頁會失去待送 ID，遇到 UNKNOWN 請先查閘道紀錄。DOCK_HOME 可指定私人目錄。停止用 Ctrl+C，移除 SSH 轉送，原資料庫維持原狀。
+只在可信任的單人主機執行。登入碼每次重開重置，SSH 中斷後請重連。聊天與工單持續以明文保存在 ~/.mneme-dock/orders.sqlite，沒有自動到期，請勿填入機密。鎖定只清空頁面，重啟主機程式才會撤銷登入碼。手機和電腦連同一服務，輸入同一對話名稱後按「載入對話」。畫面最多讀一百輪，發問會帶入最近十筆已回傳紀錄中的有效問答。相同請求 ID 不重複送出，重整分頁會失去待送 ID，遇到 UNKNOWN 請先查閘道紀錄。DOCK_HOME 可指定私人目錄。停止用 Ctrl+C，移除 SSH 轉送，原資料庫維持原狀。
 
 ## 按需啟用
 
@@ -66,7 +70,7 @@ python3 /path/to/MnemeDock/hub.py --report JOB_ID SESSION_UUID
 - [SymHost messages](https://github.com/juhjuhx/SymHost/blob/56b63127db36fdff39b0e09b4ce0f96ec088c28d/palimpsest/chat-recall/recall.py) 與 [Mnemosyne files/chunks](https://github.com/juhjuhx/Mnemosyne-Hermes_second_brain_agent/blob/ddd79552fde8a1dbc25621dedb0ee8198e772ca6/src/scripts/indexer.py) 以資料表欄位整合。未收錄上游源碼、索引及個人紀錄。
 - 這是獨立草稿帳本，未匯入既有 PTC ledger。正式切換前需核對原庫 schema、工單 ID、lease 和回執，再用副本驗證遷移。不可同時讓兩套帳本派同一項工作。
 - 本機單元測試採合成資料及替身。在隔離環境保留 3425、8435 兩個空閒埠，執行 `python3 smoke.py --http-only` 測登入、重送、續聊和工單。另裝 Playwright 與 Chromium 後可執行 `python3 smoke.py` 測手機版面。
-- 尚待驗收真機、真模型、實際 PR 和 Orca 回執。無自動語意檢索、跨機排程、網路搜尋、生圖、完整 PTC 授權或獨立回審。
+- 尚待驗收真機、真模型、實際 PR 和 Orca 回執。無全庫自動索引、跨機排程、生圖、完整 PTC 授權或獨立回審。
 
 ## 授權
 
