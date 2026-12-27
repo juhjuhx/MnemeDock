@@ -52,6 +52,7 @@ def mac(tmp, output, qa):
     shutil.copy(APP/'host.py',host)
     (host/'REVISION').write_text(SHA)
     shutil.copy(APP/'connect.html',res)
+    shutil.copy(APP/'local_host.py',res)
     shutil.copy('LICENSE',res)
     icons = tmp/'dock.iconset'
     icons.mkdir()

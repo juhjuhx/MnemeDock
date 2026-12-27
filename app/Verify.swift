@@ -150,6 +150,13 @@ extension Client {
 extension Client {
     func verifyExisting() {
         print("Loaded", existing!.version)
+        Mac.delegate.qaFolder=URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_ROOT"]!)
+        let clicks = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds:100_000_000)
+                _ = try? await self.view.evaluateJavaScript("if(window.pickNext){window.pickNext=false;el('#attach').click()}")
+            }
+        }
         view.callAsyncJavaScript("""
             if(location.origin!==expected) return 'wrong origin'
             if(!(await sameHost()))return 'version'
@@ -161,6 +168,20 @@ extension Client {
             topic.value='test'
             await resume()
             if(!authenticated || !out.textContent.includes('synthetic'))return 'history'
+            const wait=async f=>{
+                for(let n=0;n<100;n++){if(f())return;await new Promise(r=>setTimeout(r,50))}
+                throw Error('timeout')
+            }
+            for(let i=1;i<=2;i++){
+                window.pickNext=true
+                await wait(()=>window.pickerCount===i)
+                if(i===1 && file.files.length)return 'cancel'
+            }
+            await wait(()=>file.files.length===1)
+            if(!(await attachment(file.files[0])).suffix.endsWith('QA'))return 'bytes'
+            el('#remove').click()
+            download('answer.md','驗收')
+            await wait(()=>window.exportOK)
             const a=await api('draft',{repo:'sample/project',sha:'a'.repeat(40),goal:'synthetic only'})
             const list=await api('jobs')
             if(!a.id || list.length!==1 || list[0].id!==a.id || list[0].state!=='DRAFT')return 'draft'
@@ -168,8 +189,9 @@ extension Client {
             resetClient()
             return 'PASS'
             """,arguments:["expected":String(ExistingHost.root.dropLast())],in:nil,in:.page) { result in
+                clicks.cancel()
                 if case let .success(value) = result, value as? String == "PASS" {
-                    print("Origin, rejection, login, history, draft and readback PASS")
+                    print("Attachment cancel, selection, download, origin, rejection, login, history, draft and readback PASS")
                     if let folder=ProcessInfo.processInfo.environment["TEST_EVIDENCE"], !folder.isEmpty {
                         let path=URL(fileURLWithPath:folder).appendingPathComponent(self.existing!.version.prefix(2)+".png")
                         self.view.takeSnapshot(with:nil) { image,_ in

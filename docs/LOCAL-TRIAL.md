@@ -16,15 +16,14 @@
 lsof -nP -iTCP:8435 -sTCP:LISTEN
 ```
 
-本機選已核准的 Python 主機。另一台 Mac 先確認本機 8435 空閒，僅可在已有授權及核對指紋後，由終端指定私網 SSH 別名。不要把密碼或私鑰放進 App。
+### Mac P0.2 既有 Hub 限制
 
-```sh
-ssh -N -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ExitOnForwardFailure=yes -L 127.0.0.1:8435:127.0.0.1:8435 ALIAS
-```
+只支援同帳號、同機 127.0.0.1 的指定部署。請在可信終端核對以下資料與 App 核准視窗，任何一項不符就取消，不輸入 Login。
 
-比對該 ssh 程序的 PID。斷線後在該終端按 Ctrl+C 關自己的轉送。勿在已有 8435 主機的 Mac 上啟用這條轉送。禁止公網入口。R7/R8 固定 Host 和 Origin，不能任意改埠。App 不接收任意 URL，不處理 SSH 登入。
-
-P0 核對首頁內容與 1a9c9e48 或 104757ca 的指紋，顯示的是已知頁面契約。這些主機沒有 App 1 的實例識別 API。PID 與公開雜湊無法單獨證明遠端身分，信任來自受控本機或外部已驗證的 SSH 連線。每次 API 前重查首頁，拒絕轉址、登入失敗及不符版本。中斷後請重新配對，先讀回狀態，勿直接重送。登入前不讀私人資料。既有 Hub 保留自己的 topic 歷史、最近 30 單及批准規則，沒有取得 QA 新版的對話 ID 或重送保護。未授權模型或執行器時不要按傳送、批准或派工。
+- 執行檔為 Python.org 3.14 的 `/Library/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python`，參數為 `-B hub.py`。工作目錄為 `~/Desktop/MnemeDock-R7/deploy/mneme-host`。核對顯示的 PID、啟動時間及指令，可使用 `ps -ww -p PID -o lstart=,command=` 與 `lsof -a -p PID -d cwd,txt -Fn | head -5`。不要公開輸出。
+- 原始碼與首頁須匹配 1a9c9e48 或 104757ca 的同一版本。Mac 以系統程序資訊、啟動前的模組檔案指紋、首頁和未登入 API 拒絕行為做相容檢查。模組清單與順序見 app/local_host.py。每次請求由短命程序以管道收送，核對已建立的 TCP 兩端、持有程序及回應後的身分。沒有新服務或資料庫。登入後另檢查 models 回應格式。
+- 信任前提是本機帳號、部署目錄、Python 環境與啟動流程受控。舊版缺少版本握手，無法驗證已載入記憶體的程式、啟動環境注入或已失陷的同帳號。若無法確認上述前提，請勿登入。原生既有 Hub 模式拒絕所有外部 SSH 監聽，未實作遠端目的地或協商金鑰的證明。19435 合成模式與外部瀏覽器不提供此本機檢查。
+- 中斷後先斷線、重新核准及讀回，勿直接重送。舊版保留 topic 歷史、最近 30 單與原有批准規則。試用時只載入指定對話，選取合成文字檔後移除，下載合成企劃並在本機核對。不要按傳送、派工或批准，不提供截圖、登入碼或對話內容。
 
 ## 如何選擇安裝包
 

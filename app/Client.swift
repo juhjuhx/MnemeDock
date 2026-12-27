@@ -11,6 +11,7 @@ import UIKit
     let root = "http://127.0.0.1:19435/"
     #if os(macOS)
     var picker: AttachmentPicker?
+    let gateway = LocalAPI()
     var existing: ExistingHost?
     var lifetime: Task<Void,Never>?
     var allowVerifiedLoad = false
@@ -24,6 +25,9 @@ import UIKit
     override init() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        #if os(macOS)
+        config.setURLSchemeHandler(gateway,forURLScheme:"mneme")
+        #endif
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
         view.navigationDelegate = self
@@ -35,6 +39,7 @@ import UIKit
         picker?.cancel()
         lifetime?.cancel()
         if existing != nil { view.window?.title = "MnemeDock · QA 19435 ／ 既有 Hub 8435" }
+        gateway.identity = nil
         existing = nil
         allowVerifiedLoad = false
         #endif
@@ -155,7 +160,7 @@ import UIKit
                 client.openExisting(host)
             } catch { print("preflight",error); exit(7) }
         }
-        DispatchQueue.main.asyncAfter(deadline:.now()+25) { exit(8) }
+        DispatchQueue.main.asyncAfter(deadline:.now()+55) { exit(8) }
         #else
         print("QA window ready")
         run("start")

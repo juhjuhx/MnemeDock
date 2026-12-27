@@ -10,7 +10,7 @@
 
 [下載、建置與實機試用](docs/LOCAL-TRIAL.md) · [建置核驗](BUILD_REPORT.md) · [裝置紀錄](DEVICE_TEST_REPORT.md) · [發行限制](RELEASE_CHECKLIST.md)
 
-Mac 在配對首頁按「連線既有 Hub」，可使用已核准的本機或私網轉送 8435。核對監聽 PID 和 R7／R8 首頁版本後，使用原主機 Login。原主機的資料、外送和批准權限仍然有效。沒有遷移或啟停原服務。19435 的「啟動隔離 Hub」只供合成試用。舊版 284046e4、7e6c4263 以及其他平台原生殼沒有這個 Mac 入口。
+Mac P0.2 的「連線既有 Hub」只支援[指定的同機部署](docs/LOCAL-TRIAL.md)。請核對完整程序、工作目錄和版本，確認符合後才在本機輸入 Login。外部 SSH 轉送一律拒絕。原主機的資料、外送和批准權限仍然有效。沒有遷移或啟停原服務。19435 的「啟動隔離 Hub」只供合成試用。舊版 284046e4、7e6c4263 以及其他平台原生殼沒有這個 Mac 入口。
 
 ### 選對起點
 
@@ -42,7 +42,7 @@ python3 hub.py
 在同一台主機開 http://127.0.0.1:8435/ ，用終端顯示的臨時碼登入。使用既有主機時不要重啟它。另一台電腦可用已授權的 SSH 連線，例如：
 
 ```sh
-ssh -N -L 127.0.0.1:8435:127.0.0.1:8435 user@private-host
+ssh -N -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ExitOnForwardFailure=yes -L 127.0.0.1:8435:127.0.0.1:8435 user@private-host
 ```
 
 在客戶端瀏覽器開同一個 loopback URL。沒有隧道，手機的 localhost 就只是手機。不要公開 8435、3425 或資料庫；請勿在 Issue 提供登入碼、模型金鑰、私網位址或私人對話。主機私有 DOCK_HOME 內的 orders.sqlite 預設明文儲存，請妥善限制存取。資料匯出不是完整工單備份；切版前做一致性備份並隔離還原。
@@ -56,7 +56,7 @@ ssh -N -L 127.0.0.1:8435:127.0.0.1:8435 user@private-host
 
 ## English
 
-**Mac P0.** Choose 連線既有 Hub to connect to an approved R7 or R8 host on loopback 8435. Verify the listener PID and page revision, then enter the original Hub login. Remote use requires a separately verified private SSH forward. Disconnect leaves the host running. QA mode on 19435 stays separate. Other native platforms remain QA-only.
+**Mac P0.** Choose 連線既有 Hub to connect to an approved R7 or R8 host on loopback 8435. P0.2 is local only. Confirm the full process identity and approved checkout before login. External SSH listeners are rejected. Disconnect leaves the host running. QA mode on 19435 stays separate. Other native platforms remain QA-only.
 
 **One private host, one conversation and one work order across devices.** The Python Hub owns history, approvals and receipts. Magpie handles model routing on the host. An authorized executor runs a confirmed job; refreshing a page must not run it again. The existing web UI remains usable without any native app.
 
