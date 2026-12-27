@@ -35,7 +35,7 @@ jobs:
           targets='[{"os":"macos-15","target":"macos"},{"os":"ubuntu-24.04","target":"android"}]'
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
             test "$EXPECTED" = "$SOURCE"
-            targets=$(echo "$targets" | jq -c '. + [{"os":"windows-2022","target":"windows"},{"os":"ubuntu-24.04","target":"linux"},{"os":"macos-15","target":"ios"}]')
+            targets=$(echo "$targets" | jq -c '. + [{"os":"windows-2022","target":"windows"},{"os":"ubuntu-24.04","target":"linux"},{"os":"macos-26","target":"ios"}]')
           fi
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
       - run: python3 -m unittest -b test_app && python3 smoke.py --http-only
@@ -130,10 +130,21 @@ jobs:
           sudo chmod g+rw /dev/kvm
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager "$image" emulator
-          echo no | avdmanager create avd -n qa -k "$image"
-          emulator -avd qa -no-window -no-audio -no-snapshot -gpu swiftshader_indirect &
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n qa -k "$image" -p "$ANDROID_AVD_HOME/qa.avd" --device pixel_6 <<< no
+          test -s "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          if [ ! -s "$ANDROID_AVD_HOME/qa.ini" ]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/qa.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/qa.ini"
+          fi
+          emulator -list-avds | grep -Fx qa
+          emulator -avd qa -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim &
+          export EMU_PID=$!
           trap 'adb emu kill || true' EXIT
-          timeout 300 bash -c 'adb wait-for-device; until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do kill -0 "$EMU_PID" || exit 1; sleep 3; done'
+          adb shell input keyevent 82
           adb install dist/*.apk
           adb shell am start -W -n io.github.juhjuhx.mnemedock.internalqa/.Client
           sleep 4

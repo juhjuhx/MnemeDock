@@ -17,10 +17,10 @@
 | 平台 | 指令 | 工具及產物 | 實際範圍 |
 |---|---|---|---|
 | M1 | `python3 app/build.py macos` | [Apple CLT](https://developer.apple.com/xcode/resources/)，Swift 6.1.2，macOS 13+ arm64 app.zip | 本機 QA 啟停、建草稿與回讀。ad hoc，無 Developer ID、無公證。若系統阻擋請從原始碼本機建置 |
-| Android | `python3 app/build.py android` | [SDK](https://developer.android.com/tools) ANDROID_HOME，JDK 17，platform 35、build-tools 35.0.0，API 28+，更新 WebView | universal APK 含 arm64 支援，測試鍵每次重建，先解除安裝舊 QA 再側載。模擬器與實機未驗 |
-| Windows x64 | `py -3 app/build.py windows` | [VS 2022](https://visualstudio.microsoft.com/downloads/) MSVC、.NET 8 SDK/Desktop Runtime、[WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)、NSIS 3.11，setup.exe | 未驗。從已安裝的應用程式移除 |
-| Ubuntu 24.04 amd64 | `python3 app/build.py linux` | build-essential、pkg-config、libwebkit2gtk-4.1-dev、dpkg-dev，[WebKitGTK](https://webkitgtk.org/)，deb | 未驗。apt install ./檔名.deb，apt remove mnemedock-qa。其他發行版未驗 |
-| iOS simulator arm64 | `python3 app/build.py ios` | [Xcode 16](https://developer.apple.com/xcode/) 與 iOS 16+ SDK，app/MnemeDock.xcodeproj，app.zip | 未驗。啟動模擬器後 `xcrun simctl install booted MnemeDock.app`，再 `xcrun simctl launch booted io.github.juhjuhx.mnemedock.internalqa`。無裝置簽章或網路授權 |
+| Android | `python3 app/build.py android` | [SDK](https://developer.android.com/tools) ANDROID_HOME，JDK 17，platform 35、build-tools 35.0.0，API 28+，更新 WebView | universal APK 含 arm64 支援，測試鍵每次重建，先解除安裝舊 QA 再側載。模擬器結果依 SHA 見 #4，實機未驗 |
+| Windows x64 | `py -3 app/build.py windows` | [VS 2022](https://visualstudio.microsoft.com/downloads/) MSVC、.NET 8 SDK/Desktop Runtime、[WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)、NSIS 3.11，setup.exe | CI 測安裝、兩次開關及移除。首次成功 c1b376f8 使用 SDK 11.0.101、目標 net8.0-windows，WindowsBase 相依版本警告待複核。從已安裝的應用程式移除 |
+| Ubuntu 24.04 amd64 | `python3 app/build.py linux` | build-essential、pkg-config、libwebkit2gtk-4.1-dev、dpkg-dev，[WebKitGTK](https://webkitgtk.org/)，deb | CI 測 Xvfb 行程存活，未驗連線。apt install ./檔名.deb，apt remove mnemedock-qa。其他發行版未驗 |
+| iOS simulator arm64 | `python3 app/build.py ios` | [Xcode 16+](https://developer.apple.com/xcode/) 與 iOS 16+ SDK，app/MnemeDock.xcodeproj，app.zip | 模擬器結果依 SHA 見 #4。啟動模擬器後 `xcrun simctl install booted MnemeDock.app`，再 `xcrun simctl launch booted io.github.juhjuhx.mnemedock.internalqa`。無裝置簽章或網路授權 |
 
 ### 測試與 CI
 
