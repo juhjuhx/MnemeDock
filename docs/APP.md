@@ -2,7 +2,13 @@
 
 這個版本從 ad5a7ba6 的工作台接續。原生視窗共用 app/connect.html，連線後由同一份 Hub index.html 提供工作畫面。Apple 共用 WebKit 控制器，其他系統只包裝系統 WebView。無原生 JS bridge、遠端停止、第二個資料庫或背景派工。M1 與 Android 已能在現有 SDK 打包，故無須加入 Tauri 或 Node。正式 Web 部署和舊捷徑沒有切換。
 
+## P0 既有 Hub 入口
+
+Mac 可另選 [既有 Hub 模式](LOCAL-TRIAL.md)。下列 19435 流程只適用隔離模式。macOS 可在有完整歷史的 checkout 執行 `python3 app/check_existing.py`。它抽取固定 R7/R8 handler，僅在臨時副本替換埠號，使用合成資料驗證 WKWebView 拒絕錯碼、登入、讀取、草稿及拒絕未知頁面。
+
 ## 附件與下載
+
+Mac 使用原生單檔面板，限制 TXT、MD、SRT、CSV、JSON 64,000 bytes，PNG、JPG、JPEG 2,000,000 bytes。選檔後仍需確認送出，失聯、重載或關窗取消。
 
 Android 在已配對工作台按「附件」後，用系統檔案選擇器選一份文件。取消不送出，選完仍需按傳送。Mac 在工作台下載回答、企劃、表格、差異或圖片時選擇儲存位置，iOS 用分享面板選「儲存到檔案」。請只在可信儲存位置保存資料。外部網頁導覽仍關閉。
 

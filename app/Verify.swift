@@ -146,3 +146,45 @@ extension Client {
     }
 }
 #endif
+#if EXISTING_TEST
+extension Client {
+    func verifyExisting() {
+        print("Loaded", existing!.version)
+        view.callAsyncJavaScript("""
+            if(location.origin!==expected) return 'wrong origin'
+            if(!(await sameHost()))return 'version'
+            el('#key').value='invalid'
+            try { await api('models'); return 'accepted invalid login' }catch{}
+            if(authenticated)return 'invalid pairing'
+            el('#key').value='synthetic'
+            try { await api('draft',{repo:'sample/project',sha:'b'.repeat(40),goal:'blocked'});return 'unauthenticated draft' }catch{}
+            topic.value='test'
+            await resume()
+            if(!authenticated || !out.textContent.includes('synthetic'))return 'history'
+            const a=await api('draft',{repo:'sample/project',sha:'a'.repeat(40),goal:'synthetic only'})
+            const list=await api('jobs')
+            if(!a.id || list.length!==1 || list[0].id!==a.id || list[0].state!=='DRAFT')return 'draft'
+            el('#key').value=''
+            resetClient()
+            return 'PASS'
+            """,arguments:["expected":String(ExistingHost.root.dropLast())],in:nil,in:.page) { result in
+                if case let .success(value) = result, value as? String == "PASS" {
+                    print("Origin, rejection, login, history, draft and readback PASS")
+                    if let folder=ProcessInfo.processInfo.environment["TEST_EVIDENCE"], !folder.isEmpty {
+                        let path=URL(fileURLWithPath:folder).appendingPathComponent(self.existing!.version.prefix(2)+".png")
+                        self.view.takeSnapshot(with:nil) { image,_ in
+                            guard let data=image?.tiffRepresentation,
+                                  let png=NSBitmapImageRep(data:data)?.representation(using:.png,properties:[:])
+                            else { exit(10) }
+                            do { try png.write(to:path,options:.withoutOverwriting); exit(0) } catch { exit(11) }
+                        }
+                        return
+                    }
+                    exit(0)
+                }
+                print("Synthetic test failed",result)
+                exit(9)
+            }
+    }
+}
+#endif

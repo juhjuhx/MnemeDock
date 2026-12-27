@@ -11,6 +11,9 @@ import UIKit
     let root = "http://127.0.0.1:19435/"
     #if os(macOS)
     var picker: AttachmentPicker?
+    var existing: ExistingHost?
+    var lifetime: Task<Void,Never>?
+    var allowVerifiedLoad = false
     #if QA
     var attempts = 0
     #endif
@@ -30,6 +33,10 @@ import UIKit
     func home(_ notice: String = "") {
         #if os(macOS)
         picker?.cancel()
+        lifetime?.cancel()
+        if existing != nil { view.window?.title = "MnemeDock · QA 19435 ／ 既有 Hub 8435" }
+        existing = nil
+        allowVerifiedLoad = false
         #endif
         message = notice
         paired = ""
@@ -39,12 +46,27 @@ import UIKit
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url?.absoluteString ?? ""
+        var downloadRoot = root
+        #if os(macOS)
+        if existing != nil {
+            downloadRoot = ExistingHost.root
+            if allowVerifiedLoad, action.targetFrame?.isMainFrame == true, url == paired {
+                allowVerifiedLoad = false
+                return decisionHandler(.allow)
+            }
+            if !action.shouldPerformDownload {
+                decisionHandler(.cancel)
+                if url == paired { home("已鎖定，請重新配對") }
+                return
+            }
+        }
+        #endif
         if action.shouldPerformDownload, !paired.isEmpty, webView.url?.absoluteString == paired,
            action.sourceFrame.isMainFrame,
-           url.hasPrefix("blob:"+root) || url.hasPrefix("data:image/png;base64,") || url.hasPrefix("data:image/jpeg;base64,") {
+           url.hasPrefix("blob:"+downloadRoot) || url.hasPrefix("data:image/png;base64,") || url.hasPrefix("data:image/jpeg;base64,") {
             return decisionHandler(.download)
         }
-        if action.targetFrame?.isMainFrame == true {
+        if !action.shouldPerformDownload && action.targetFrame?.isMainFrame == true {
             if url == "about:blank" && paired.isEmpty { return decisionHandler(.allow) }
             if url.hasPrefix(root+"app/"),
                url.dropFirst((root+"app/").count).range(of:"^[a-f0-9]{32}$", options:.regularExpression) != nil,
@@ -64,7 +86,11 @@ import UIKit
             view.evaluateJavaScript("document.getElementById('status').textContent='"+message+"'")
         }
         #if QA
+        #if EXISTING_TEST
+        if existing != nil { verifyExisting() }
+        #else
         if !paired.isEmpty { verify() } else { Mac.delegate.ready = true; Mac.delegate.pair() }
+        #endif
         #endif
     }
 }
@@ -100,9 +126,9 @@ import UIKit
         main.submenu = edit
         NSApp.mainMenu = menu
         let content = window.contentView!
-        window.title = "MnemeDock · 19435"
+        window.title = "MnemeDock · QA 19435 ／ 既有 Hub 8435"
         window.minSize = NSSize(width:780,height:550)
-        for (i,title) in ["啟動隔離 Hub","主機狀態","停止隔離 Hub","斷線／配對"].enumerated() {
+        for (i,title) in ["啟動隔離 Hub","主機狀態","停止隔離 Hub","斷線／配對","連線既有 Hub"].enumerated() {
             let b = NSButton(title:title,target:self,action:#selector(click(_:)))
             b.tag = i
             b.frame = NSRect(x:10+i*145,y:722,width:140,height:32)
@@ -121,15 +147,32 @@ import UIKit
         window.center()
         window.makeKeyAndOrderFront(nil)
         #if QA
+        #if EXISTING_TEST
+        Task {
+            do {
+                let host = try await ExistingHost.probe()
+                guard host.version.hasSuffix(ProcessInfo.processInfo.environment["TEST_REV"]!) else { exit(6) }
+                client.openExisting(host)
+            } catch { print("preflight",error); exit(7) }
+        }
+        DispatchQueue.main.asyncAfter(deadline:.now()+25) { exit(8) }
+        #else
         print("QA window ready")
         run("start")
+        #endif
         #else
         NSApp.activate(ignoringOtherApps:true)
-        run("status")
+        status.stringValue = "既有主機請按「連線既有 Hub」。測試主機僅限 19435。"
         #endif
     }
     @objc func click(_ button:NSButton) {
-        if button.tag == 3 { client.home(); return }
+        if busy { return }
+        if button.tag == 3 { client.home(); login.stringValue = ""; status.stringValue = "已斷線"; return }
+        if button.tag == 4 { chooseExisting(); return }
+        guard client.existing == nil else {
+            status.stringValue = "既有 Hub 只能斷線，請先回到配對頁"
+            return
+        }
         run(["start","status","stop"][button.tag])
     }
     func run(_ action:String) {
@@ -342,6 +385,11 @@ extension Client {
     // Read only the public instance banner. No login key or attachment data leaves the page.
     private func connected() async -> Bool {
         guard current, let client else { return false }
+        if let host = client.existing {
+            let valid = try? await client.view.callAsyncJavaScript(
+                "return authenticated && await sameHost() && authenticated", contentWorld:.page)
+            return current && kill(host.pid,0) == 0 && valid as? Bool == true
+        }
         let result = try? await client.view.callAsyncJavaScript("""
             if (!host || readonly || disconnected || !navigator.onLine) return false
             const r = await fetch('/mneme-version', {cache:'no-store',redirect:'error',

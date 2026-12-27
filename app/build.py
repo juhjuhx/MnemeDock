@@ -66,7 +66,7 @@ def mac(tmp, output, qa):
             CFBundlePackageType='APPL',CFBundleExecutable='MnemeDock',CFBundleName='MnemeDock',
             NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True),NSHighResolutionCapable=True),f)
     run('swiftc','-target','arm64-apple-macos13','-parse-as-library',
-        *(['-D','QA','-Onone'] if qa else ['-O']),APP/'Client.swift',APP/'Verify.swift','-o',exe)
+        *(['-D','QA','-Onone'] if qa else ['-O']),APP/'Client.swift',APP/'Existing.swift',APP/'Verify.swift','-o',exe)
     run('codesign','-s','-','--force',app)
     run('codesign','--verify','--strict',app)
     if qa:
