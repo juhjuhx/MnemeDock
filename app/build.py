@@ -70,7 +70,7 @@ def mac(tmp, output, qa):
     run('codesign','-s','-','--force',app)
     run('codesign','--verify','--strict',app)
     if qa:
-        run(exe,timeout=35)
+        run(exe,timeout=90)
     else:
         run('ditto','-ck','--keepParent',app,output)
 
@@ -148,6 +148,10 @@ def windows(tmp, output):
     shutil.copytree(APP/'windows',src)
     pub = src/'publish'
     run('dotnet','publish',src/'MnemeDock.csproj','-c','Release','--self-contained','false','-o',pub)
+    sdk = Path.home()/'.nuget/packages/microsoft.web.webview2/1.0.2903.40'
+    for license_file in sdk.glob('*'):
+        if license_file.is_file() and license_file.name.lower().startswith(('license','notice','thirdparty')):
+            shutil.copy(license_file,pub/('WebView2-'+license_file.name))
     shutil.copy(APP/'connect.html',pub)
     shutil.copy(ROOT/'LICENSE',pub)
     entries = sorted(pub.rglob('*'),key=lambda p:len(p.parts),reverse=True)

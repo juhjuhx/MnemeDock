@@ -48,7 +48,7 @@ import UIKit
             view.evaluateJavaScript("document.getElementById('status').textContent='"+message+"'")
         }
         #if QA
-        if !paired.isEmpty { verify() }
+        if !paired.isEmpty { verify() } else { Mac.delegate.ready = true; Mac.delegate.pair() }
         #endif
     }
 }
@@ -63,6 +63,10 @@ import UIKit
     lazy var client = Client()
     var busy = false
     static func main() {
+        #if QA
+        setbuf(stdout,nil)
+        print("QA starting")
+        #endif
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         app.delegate = delegate
@@ -100,10 +104,11 @@ import UIKit
         content.addSubview(client.view)
         window.center()
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps:true)
         #if QA
+        print("QA window ready")
         run("start")
         #else
+        NSApp.activate(ignoringOtherApps:true)
         run("status")
         #endif
     }
@@ -113,6 +118,9 @@ import UIKit
     }
     func run(_ action:String) {
         guard !busy else { return }
+        #if QA
+        print("QA host",action)
+        #endif
         busy = true
         status.stringValue = "核對中…"
         var folder = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
@@ -158,6 +166,42 @@ import UIKit
     }
     #if QA
     var qaFolder:URL?
+    var ready = false
+    var identity = ""
     #endif
 }
 #endif
+
+extension Client {
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        dialog(message, nil) { completionHandler($0 != nil) }
+    }
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+                 defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping (String?) -> Void) {
+        dialog(prompt, defaultText ?? "", completionHandler)
+    }
+    private func dialog(_ message: String, _ input: String?, _ done: @escaping (String?) -> Void) {
+        guard !paired.isEmpty && view.url?.absoluteString == paired else { done(nil); return }
+        #if os(macOS)
+        guard let window = view.window else { done(nil); return }
+        let alert = NSAlert()
+        alert.messageText = message
+        let field = NSTextField(frame:NSRect(x:0,y:0,width:300,height:26))
+        if let value = input { field.stringValue = value; alert.accessoryView = field }
+        alert.addButton(withTitle:"取消")
+        alert.addButton(withTitle:"確認")
+        alert.beginSheetModal(for:window) { done($0 == .alertSecondButtonReturn ? field.stringValue : nil) }
+        #else
+        guard let controller = view.window?.rootViewController else { done(nil); return }
+        let alert = UIAlertController(title:"MnemeDock",message:message,preferredStyle:.alert)
+        if let value = input { alert.addTextField { $0.text = value } }
+        alert.addAction(UIAlertAction(title:"取消",style:.cancel) { _ in done(nil) })
+        alert.addAction(UIAlertAction(title:"確認",style:.default) { [weak alert] _ in
+            done(alert?.textFields?.first?.text ?? "")
+        })
+        controller.present(alert,animated:true)
+        #endif
+    }
+}

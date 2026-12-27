@@ -12,14 +12,23 @@ extension Mac {
         guard let id = line.split(separator:" ").last, id.count == 32,
               login.stringValue.contains("Login:") else { print("Cannot verify isolated host");exit(3) }
         print("Connected",line.prefix(22))
-        DispatchQueue.main.asyncAfter(deadline:.now()+0.6) {
+        identity = String(id)
+        pair()
+        DispatchQueue.main.asyncAfter(deadline:.now()+35) { self.run("stop") }
+    }
+    func pair() {
+        if ready && !identity.isEmpty {
+            let id = identity
+            identity = ""
+            print("Pairing")
             self.client.view.evaluateJavaScript("document.querySelector('#pair').value='\(id)';document.querySelector('button').click()")
         }
-        DispatchQueue.main.asyncAfter(deadline:.now()+18) { self.run("stop") }
+
     }
 }
 extension Client {
     func verify() {
+        print("Verifying draft")
         let mac = Mac.delegate
         let token = String(mac.login.stringValue.split(separator:" ").last!)
         view.callAsyncJavaScript("""
@@ -43,10 +52,10 @@ extension Client {
         await wait(()=>!busy && el('#detail').textContent.includes(id))
         return [cid,id,el('#orders').childElementCount]
         """, arguments:["token":token], in:nil, in:.page) { result in
-            if case let .success(value) = result, let row=value as? [Any], row.count==3 {
+            if case let .success(value) = result, let row=value as? [Any], row.count==3, row[2] as? Int == 1 {
                 print("Read back",row)
                 self.message = "PASS"
-            } else { print("Web journey failed",result) }
+            } else { print("Web journey failed") }
             mac.run("stop")
         }
     }

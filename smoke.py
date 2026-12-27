@@ -135,6 +135,8 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             page.fill('#message','read')
             page.click('form button')
             page.wait_for_selector('article:has-text("file data")')
+            # The optimistic article precedes the provider reply.
+            page.wait_for_function("() => !busy && !pending && !disconnected")
             assert 'file data' in seen[-1]['messages'][-1]['content']
             page.reload()
             page.fill("#key",token)
