@@ -1,5 +1,6 @@
 """MnemeDock single-user setup. Only non-secret choices persist."""
 import getpass
+import http.client
 import json
 import os
 from pathlib import Path
@@ -8,9 +9,7 @@ import subprocess
 import sys
 import urllib.parse
 import webbrowser
-import socket
 import time
-import shutil
 import sqlite3
 
 URL='http://127.0.0.1:8435/'
@@ -66,32 +65,169 @@ def setup():
     return cfg
 
 
+def build_id():
+    root=Path(__file__).resolve().parent
+    stamp=root/'REVISION'
+    if stamp.is_file():
+        value=stamp.read_text().strip()
+        if re.fullmatch('[a-f0-9]{40}',value):
+            return value
+    try:
+        head=subprocess.check_output(['git','-C',str(root),'rev-parse','HEAD'],
+                                     stderr=subprocess.DEVNULL,text=True,timeout=2).strip()
+        if re.fullmatch('[a-f0-9]{40}',head):
+            return head
+    except (OSError,subprocess.SubprocessError):
+        pass
+    import hashlib
+    return hashlib.sha256(b''.join((root/f).read_bytes() for f in
+                          ('launch.py','hub.py','index.html'))).hexdigest()[:16]
+
+
+def port_number():
+    return int(os.environ.get('DOCK_TEST_PORT','8435'))
+
+
+def probe(folder,port):
+    """只讀隨機實例識別碼，不送登入碼或模型憑證。"""
+    conn=http.client.HTTPConnection('127.0.0.1',port,timeout=1)
+    try:
+        conn.request('GET','/mneme-version')
+        response=conn.getresponse()
+        line=response.read(160).decode('ascii')
+        if response.status==200 and re.fullmatch(r'MnemeDock/1 [0-9a-f]{16,40} [0-9a-f]{32}',line):
+            _,version,instance=line.split()
+            marker=folder/'.hub-instance'
+            if marker.is_file() and not marker.is_symlink() and marker.read_text()==line:
+                return 'ours',version,instance
+            return 'other',version,None
+    except ConnectionRefusedError:
+        return 'offline',None,None
+    except (OSError,UnicodeError,http.client.HTTPException):
+        pass
+    finally:
+        conn.close()
+    return 'occupied',None,None
+
+
+def route_status(cfg):
+    if cfg.get('DOCK_API_BASE','').rstrip('/')!='http://127.0.0.1:3425/v1':
+        return '未探測（非本機預設路由）'
+    conn=http.client.HTTPConnection('127.0.0.1',3425,timeout=1)
+    try:
+        conn.request('GET','/v1/models')
+        response=conn.getresponse()
+        if response.status in (401,403):
+            return 'HTTP 可達，清單需授權'
+        if response.status==200:
+            rows=json.loads(response.read(2000000))['data']
+            ids={r['id'] for r in rows}
+            return '清單可讀，'+ '、'.join(
+                label+('已列出' if cfg.get(key) in ids else '未確認')
+                for label,key in [('聊天路由','MAGPIE_MODEL'),('施工路由','MAGPIE_BUILD_MODEL')])
+        return 'HTTP '+str(response.status)+'，路由未確認'
+    except (OSError,ValueError,TypeError,KeyError,http.client.HTTPException):
+        return '未取得有效回應'
+    finally:
+        conn.close()
+
+
+def manage(folder,stop=False):
+    port=port_number()
+    state,version,instance=probe(folder,port)
+    if state=='offline':
+        if stop:
+            print('此入口未啟動')
+        return stop
+    if state!='ours':
+        raise SystemExit(f'{port} 已由其他服務、舊版或其他資料目錄使用，未開頁、未停止任何程序。')
+    if version!=build_id():
+        raise SystemExit(f'執行中版本 {version} 與本入口不同，請使用原版入口管理。')
+    if stop:
+        # 本機私有目錄內的單次請求，不對 HTTP 或 SSH 開放停止 API。
+        marker=folder/('.stop-'+instance)
+        if not marker.exists():
+            marker.touch(mode=0o600,exist_ok=False)
+        for _ in range(50):
+            time.sleep(.1)
+            if not (folder/'.hub-instance').exists():
+                print('已停止本 Hub，沒有停止模型閘道。')
+                return True
+        marker.unlink(missing_ok=True)
+        raise SystemExit('尚未確認停止，請檢查原主機視窗。')
+    print('沿用已啟動的 Hub',version,'登入碼請看原主機視窗。')
+    webbrowser.open(f'http://127.0.0.1:{port}/')
+    return True
+
+
 def status(folder,cfg):
+    port=port_number()
     while True:
-        print('\033[2J\033[HMnemeDock   '+time.strftime('%H:%M:%S')+'   Ctrl+C 離開')
-        for name,port in [('UI',8435),('Magpie',3425),('Ollama',11434),('Qdrant',6333)]:
-            try:
-                with socket.create_connection(('127.0.0.1',port),timeout=.25):
-                    state='listening'
-            except OSError:
-                state='offline'
-            print(f'{name:10} {port:5}  {state}')
-        print('CLI',*[name for name in ('opencode','codex','gh','ssh') if shutil.which(name)])
-        if 'ssh' not in cfg:
-            path=folder/'orders.sqlite'
-            if path.is_file():
-                from contextlib import closing
-                with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True)) as db:
-                    print('工單',dict(db.execute('SELECT state,count(*) FROM jobs GROUP BY state')))
-                    print('對話輪數',db.execute('SELECT count(*) FROM turns').fetchone()[0])
+        state,version,_=probe(folder,port)
+        if state=='occupied' and port==8435 and legacy_page():
+            version='104757c（首頁比對）'
+            state='legacy'
+        print('入口版本',build_id())
+        print('Hub',port,{'legacy':'舊版','ours':'同一資料目錄','other':'其他資料目錄','offline':'離線',
+                         'occupied':'其他服務或舊版，身分未確認'}[state],version or '')
+        print('Magpie',route_status(cfg),'· 不代表真模型已生成或額度可用')
         if '--status' in sys.argv:
             return
         time.sleep(3)
 
 
+def legacy_page():
+    """只讀已知舊版首頁。未切換正式入口前，不替它啟動任何服務。"""
+    import hashlib
+    conn=http.client.HTTPConnection('127.0.0.1',8435,timeout=2)
+    try:
+        conn.request('GET','/')
+        response=conn.getresponse()
+        digest=hashlib.sha256(response.read(500000)).hexdigest()
+        if response.status==200 and digest=='53241a89109b021345682673cee87a50042efef6069df325ec1dbb53f8d9870f':
+            return True
+    except (OSError,http.client.HTTPException):
+        pass
+    finally:
+        conn.close()
+    return False
+
+
+def open_current():
+    if legacy_page():
+        print('已辨認現行版 104757c 首頁，請使用原主機視窗的登入碼。')
+        webbrowser.open(URL)
+        return
+    raise SystemExit('8435 離線或不是預期的舊版，未開頁。請先確認埠和正式入口。')
+
+
+def preview():
+    if set(sys.argv[1:])-{'--preview','--stop','--status'}:
+        raise SystemExit('隔離入口僅提供開啟、狀態與停止。')
+    home=Path.home()/'.mneme-dock-preview'
+    if home.is_symlink() or any((home/name).is_symlink() for name in ('orders.sqlite','.hub-lock','.hub-instance')):
+        raise SystemExit('拒絕連結至其他資料目錄。')
+    home.mkdir(mode=0o700,exist_ok=True)
+    for name in list(os.environ):
+        if name.startswith(('DOCK_','MAGPIE_')) or name in FIELDS:
+            os.environ.pop(name,None)
+    os.environ.update(DOCK_HOME=str(home),DOCK_TEST_PORT='18435',DOCK_READ_ONLY='yes',
+                      DOCK_API_BASE='http://127.0.0.1:1/v1',MAGPIE_MODEL='合成資料 · 唯讀')
+    print('隔離驗收 · 18435 · 唯讀 · 不呼叫模型或代理')
+    if '--status' in sys.argv:
+        return status(home,{})
+    if not manage(home,'--stop' in sys.argv):
+        import hub
+        hub.serve(browser=True)
+
+
 def main():
     if sys.version_info<(3,11):
         raise SystemExit('Python 3.11+ required')
+    if '--preview' in sys.argv:
+        return preview()
+    if sys.argv[1:]==['--open-current']:
+        return open_current()
     folder=Path(os.getenv('DOCK_HOME','~/.mneme-dock')).expanduser().resolve()
     if {'--export-personal','--import-personal'} & set(sys.argv[1:]):
         import portable
@@ -99,10 +235,16 @@ def main():
             return portable.main(folder,sys.argv[1:])
         except (ValueError,OSError,sqlite3.Error) as exc:
             raise SystemExit(f'資料未轉入，請核對來源與新目錄 ({exc})') from exc
-    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
     path=folder/'profile.json'
     if {'--status','--watch'} & set(sys.argv):
         return status(folder,json.loads(path.read_text(encoding='utf8')) if path.exists() else {})
+    if '--stop' in sys.argv:
+        manage(folder,True)
+        return
+    if not sys.argv[1:] and (not path.exists() or not json.loads(path.read_text()).get('ssh')):
+        if manage(folder):
+            return
+    folder.mkdir(mode=0o700,parents=True,exist_ok=True)
     if not path.exists() or '--setup' in sys.argv:
         cfg=setup()
         tmp=path.with_suffix('.new')
@@ -165,7 +307,12 @@ def main():
         os.chdir(workspace)
         return hub.launch(key,direct=True,queued=queued,armed='--arm' in sys.argv,
                           share_patch='--share-patch' in sys.argv)
-    hub.serve(browser=True)
+    try:
+        hub.serve(browser=True)
+    except OSError as exc:
+        import errno
+        if exc.errno!=errno.EADDRINUSE or not manage(folder):
+            raise
 
 
 if __name__=='__main__':

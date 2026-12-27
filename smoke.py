@@ -39,6 +39,7 @@ class Model(http.server.BaseHTTPRequestHandler):
 
 fixture="""
 import os, hub, capabilities, portal
+portal.status=lambda:dict(processes=[],installed=[],ports={})
 portal.config=lambda:dict(label='DemoHost',projects={'Studio':'example/demo'})
 portal.progress=lambda repo,run:dict(repo=repo,latest=dict(sha='abcdef',date='today',title='demo update'),pulls=[],ci=[],errors=[])
 from pathlib import Path
@@ -56,12 +57,12 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
     env={k:os.environ[k] for k in ('PATH','SYSTEMROOT','TEMP','TMP','LANG') if k in os.environ}
     entry=['hub.py'] if '--http-only' in sys.argv else ['-c',fixture]
     p=subprocess.Popen([sys.executable,'-B',*entry],stdout=subprocess.PIPE,text=True,
-                       env=dict(env,HOME=d,DOCK_HOME=d,DOCK_API_BASE=base,WEB_SEARCH_ENABLED="1",
+                       env=dict(env,DOCK_TEST_PORT="0",HOME=d,DOCK_HOME=d,DOCK_API_BASE=base,WEB_SEARCH_ENABLED="1",
                                 DOCK_IMAGE_BASE=base,DOCK_ALLOW_IMAGES='yes',DOCK_IMAGE_MODEL='demo',MAGPIE_MODEL='demo'))
     try:
-        token=p.stdout.readline().split()[-1]
+        address,_,token=p.stdout.readline().split()
+        url=address.rstrip('/')
         if '--http-only' in sys.argv:
-            url='http://127.0.0.1:8435'
             def api(op, auth=token, **data):
                 req=urllib.request.Request(url+'/api',json.dumps(dict(op=op,**data)).encode(),
                     {'Origin':url,'Authorization':auth,'Content-Type':'application/json'})
@@ -88,7 +89,7 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
             page=browser.new_page(viewport={'width':360,'height':780})
             page.set_default_timeout(3000)
-            page.goto('http://127.0.0.1:8435/')
+            page.goto(address)
             page.fill("#key","wrong")
             page.fill("#message","hello")
             page.click('form button')
@@ -146,7 +147,7 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             page.fill('#message','check docs')
             page.click('form button')
             page.wait_for_selector('pre:has-text("DRAFT")')
-            page.get_by_role('button',name='工單',exact=True).click()
+            page.click('#queue')
             page.click('form button')
             page.wait_for_selector('article:has-text("DRAFT")')
             page.click('text=送到主機待辦')
@@ -191,9 +192,9 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             count=len(seen)
             page.click('form button')
             page.wait_for_selector('#note:has-text("連線失敗")')
-            page.click('form button')
+            page.click('#resume')
             page.click('button:has-text("顯示生成圖")')
-            assert len(seen)==count+1 and len(ids)==2 and ids[0]==ids[1]
+            assert len(seen)==count+1 and len(ids)==1 and page.locator('[data-turn]').last.get_attribute('data-turn')==ids[0]
             img=page.locator('article img').last
             img.evaluate('i=>i.decode()')
             assert img.evaluate('i=>i.naturalWidth')==1

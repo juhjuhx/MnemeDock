@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>MnemeDock</title>
+<style>
+:root{color-scheme:light dark;font:17px/1.6 system-ui}
+main{max-width:30rem;margin:8vh auto;padding:1rem}input,button{box-sizing:border-box;font:inherit;border-radius:.7rem;padding:.7rem;width:100%;margin:.4rem 0;border:1px solid #888}
+button{background:#12594b;color:white}small{letter-spacing:.12em}h1{margin:.4rem 0}
+</style>
+<main><small>MNEMEDOCK　/　01</small><h1>連回工作台</h1>
+<p id="status" role="status">尚未連線 · 需要支援 App 1 的隔離 Hub</p>
+<p>主機先啟動隔離 Hub。其他裝置須先核對 SSH 主機指紋並建立私人轉送至 19435。識別碼只供核對，不能取代安全隧道。</p>
+<form><label>本次主機識別碼<input id="pair" required autocomplete="off" maxlength="32" pattern="[a-f0-9]{32}" placeholder="主機狀態中的 32 位英數碼"></label>
+<button>已核對主機，連線</button></form>
+<p>主機重啟後重新配對。連線失敗先檢查隧道，工單狀態不明請先讀原單。</p></main>
+<script>
+document.querySelector('form').onsubmit=e=>{
+ e.preventDefault()
+ const code=document.querySelector('#pair').value
+ if(/^[a-f0-9]{32}$/.test(code))location.assign('http://127.0.0.1:19435/app/'+code)
+}
+</script></html>

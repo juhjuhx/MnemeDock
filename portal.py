@@ -35,7 +35,7 @@ def allowed(repo,send=False):
     return os.getenv('DOCK_ALLOW_REVIEW')=='yes' and (
         repo==os.getenv('DOCK_REPO') or repo in config().get('review',[]))
 
-def resolve(text):
+def targets_for(text):
     names=projects()
     text=text.casefold()
     # Prefer a specific alias such as "DHC Rust" over the shorter "DHC".
@@ -45,6 +45,11 @@ def resolve(text):
             for match in re.finditer(r'(?<![a-z0-9])'+re.escape(key)+r'(?![a-z0-9])',text):
                 matches.append((*match.span(),repo))
     targets={r for a,b,r in matches if not any(c<=a and d>=b and d-c>b-a for c,d,_ in matches)}
+    return targets
+
+
+def resolve(text):
+    targets=targets_for(text)
     return next(iter(targets)) if len(targets)==1 else None
 
 def progress(repo,run):
@@ -59,13 +64,13 @@ def progress(repo,run):
             data=get(path)
             if key=='latest':
                 row=data[0]
-                result[key]=dict(sha=row['sha'][:10],title=row['commit']['message'].splitlines()[0][:140],
+                result[key]=dict(sha=row['sha'],title=row['commit']['message'].splitlines()[0][:140],
                                  date=row['commit']['committer']['date'])
             elif key=='pulls':
                 result[key]=[dict(number=x['number'],title=x['title'][:140],head=x['head']['sha'][:10],
                                   updated=x['updated_at']) for x in data]
             else:
-                result[key]=[dict(name=x['name'],head=x['head_sha'][:10],state=x['conclusion'] or x['status'])
+                result[key]=[dict(name=x['name'],branch=x.get('head_branch'),at=x.get('updated_at'),head=x['head_sha'],state=x['conclusion'] or x['status'])
                              for x in data['workflow_runs']]
         except (OSError,subprocess.SubprocessError,KeyError,IndexError,TypeError,ValueError):
             result['errors'].append(key)
@@ -111,3 +116,11 @@ def dashboard():
 
 if __name__=='__main__':
     print(json.dumps(status()))
+
+
+def intent(text):
+    explicit=bool(re.match(r'^/(repo|review)\s',text))
+    if not explicit and not re.search(r'進度|进度|審查|审查|回審|查專案|查项目|PR\s*#?\d+',text,re.I):
+        return dict(project=False)
+    matches=targets_for(text)
+    return dict(project=bool(matches or explicit),ambiguous=len(matches)>1)

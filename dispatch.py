@@ -26,10 +26,15 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def intact(db,key):
+    row=db.execute('SELECT payload FROM jobs WHERE id=?',(key,)).fetchone()
+    return bool(row and digest(row[0])==key)
+
+
 def gate(db,key,spec):
     db.execute('BEGIN IMMEDIATE')
     row=db.execute('SELECT state FROM jobs WHERE id=?',(key,)).fetchone()
-    if not row or row[0]!='REQUESTED':
+    if not row or row[0]!='REQUESTED' or not intact(db,key):
         raise ValueError('Request withdrawn')
     now=int(time.time())
     active=db.execute("SELECT 1 FROM gates WHERE expires>? AND phase IN ('WAITING','APPROVED')",(now,)).fetchone()
@@ -43,11 +48,17 @@ def gate(db,key,spec):
     return ticket,code
 
 
-def inspect(db,key):
+def inspect(db,key,after_seq=0):
     row=db.execute("SELECT ticket,spec,expires,phase FROM gates WHERE job=?",(key,)).fetchone()
     history=db.execute("SELECT phase,stamp FROM timeline WHERE job=? ORDER BY seq DESC LIMIT 25",(key,)).fetchall()
     patch=db.execute("SELECT digest,diff,extra FROM patches WHERE job=?",(key,)).fetchone()
     result=dict(events=[list(r) for r in history],patch=dict(patch) if patch else None)
+    result['timeline']=[dict(r) for r in db.execute(
+        'SELECT seq,phase,stamp FROM timeline WHERE job=? AND seq>? ORDER BY seq LIMIT 100',(key,int(after_seq)))]
+    job=db.execute('SELECT * FROM jobs WHERE id=?',(key,)).fetchone()
+    result['job']=dict(job) if job else None
+    if row:
+        result['phase']='EXPIRED' if row[3] in ('WAITING','APPROVED') and row[2]<=time.time() else row[3]
     if row and row[3] in ('WAITING','APPROVED') and row[2]>time.time():
         result.update(ticket=row[0],spec=json.loads(row[1]),expiry=row[2],phase=row[3])
     return result
@@ -58,7 +69,7 @@ def decide(db,key,ticket,code):
     row=db.execute("""SELECT code_hash,failures FROM gates JOIN jobs ON gates.job=jobs.id
         WHERE job=? AND ticket=? AND phase='WAITING' AND expires>? AND jobs.state='REQUESTED'""",
         (key,ticket,time.time())).fetchone()
-    if not row:
+    if not row or not intact(db,key):
         return 'STALE'
     if not secrets.compare_digest(digest(ticket+code.strip()),row[0]):
         phase='CANCELLED' if row[1]>=2 else 'WAITING'
@@ -109,7 +120,7 @@ def consume(db,key,ticket,spec):
     db.execute('BEGIN IMMEDIATE')
     row=db.execute("SELECT spec FROM gates WHERE job=? AND ticket=? AND phase='APPROVED' AND expires>?",
                    (key,ticket,time.time())).fetchone()
-    if not row or json.loads(row[0])!=spec:
+    if not row or json.loads(row[0])!=spec or not intact(db,key):
         return False
     if db.execute("""UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE',receipt=?
             WHERE id=? AND state='REQUESTED' AND receipt IS NULL""",

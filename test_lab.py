@@ -249,9 +249,9 @@ class Lab(unittest.TestCase):
             if approved:
                 with hub.ledger() as db:
                     self.assertEqual(dispatch.decide(db,self.key,ticket,code),'APPROVED')
-            with patch('hub.ThreadingHTTPServer') as server:
+            with patch.dict(os.environ,DOCK_TEST_PORT='0'),patch.object(hub.LocalHub,'serve_forever') as serve:
                 hub.serve()
-                server.return_value.serve_forever.assert_called_once()
+                serve.assert_called_once()
             with hub.ledger() as db:
                 self.assertEqual(dispatch.decide(db,self.key,ticket,code),'STALE')
             with hub.ledger() as db:

@@ -36,15 +36,64 @@ nav button{padding:5px 9px}details[open]{grid-column:1/-1}#bar{padding:6px 3%;ga
 #model{flex:1}#key{flex:1;width:100px}button,input,select{padding:6px 9px}#hero{padding:3vh 0}
 section{padding-top:4px}form textarea{height:64px}#tip{margin:7px 0}#tools{margin-bottom:5px}}
 .gridbox{overflow:auto}td,th{border:1px solid #8886;padding:8px;min-width:7em}article img{display:block;max-width:100%}#remove{max-width:100%;overflow:hidden}details{margin:10px 0}details summary{cursor:pointer}#mode{width:auto}
+body{--line:#d9e3dd;--ink:#143d35;--paper:#f6f8f5}
+main{background:white}aside{background:var(--paper)}#rail{padding:22px 18px;background:var(--paper);border-left:1px solid var(--line);overflow:auto;overflow-wrap:anywhere}
+#rail h2,#rail h3{font-size:15px;margin:0 0 12px}#rail h3{margin-top:24px}
+#rail pre{font:13px/1.7 ui-monospace,monospace}#rail button,#repos button,.entry{width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#repos button{color:var(--ink);margin:4px 0}#repos button:before{content:'▸  '}
+#rail button{margin:4px 0}#rail button.active{border-color:#26715c;background:#e1efe9}
+#state{color:#704d21}#state.live{color:#146350}#events{font-size:13px;padding:7px 4%;border-top:1px solid var(--line);background:var(--paper);max-height:18vh;overflow:auto;overflow-wrap:anywhere}
+#events ol{padding-left:20px;margin:4px}#events summary{font-size:13px}
+#feed{padding-bottom:10px}#rail dd{margin:0 0 10px;font-size:14px}#rail dt{font-size:12px;color:#51665d}
+#mobile,#back{display:none}#sessions{flex-basis:210px}button:focus-visible{outline-offset:2px}
+@media(min-width:1051px){body{grid-template-columns:224px minmax(0,1fr) 300px}}
+@media(max-width:1050px){
+ #mobile{display:flex;gap:6px;padding:5px 3%;border-bottom:1px solid var(--line)}
+ #mobile button{flex:1;padding:6px 4px}
+ #rail{display:none}body.evidence #rail{display:block;position:fixed;inset:0;z-index:3}
+ #back{display:block}#repos{display:none}
+}
+@media(max-width:760px){
+ aside{overflow:visible}aside details[open]{max-height:24vh;overflow:auto}
+ aside #state{display:none}#recent{display:grid;grid-column:1/-1;grid-auto-flow:column;overflow:auto;max-height:46px}
+ #recent:empty{display:none}#recent button{min-width:125px;max-width:155px}
+ #bar{padding:4px 3%}#sessions{flex-basis:100%}#tools{flex-wrap:nowrap;overflow-x:auto}
+ #tools>*{flex-shrink:0}button,#tools button,article button{min-height:40px}
+ #note{margin:2px 0}#hero{padding:1vh 0}#hero h1{font-size:22px}
+ #model{max-width:90px}#key{min-width:65px}#scroll{min-height:100px}
+}
+@media(max-width:760px){
+ aside{display:grid;grid-template-columns:1fr auto;gap:0;padding:4px 10px}
+ aside nav{display:flex;grid-column:1/-1}
+ aside nav button:first-child,aside nav button:last-child{display:none}
+ aside nav button{flex:1}
+ aside details{grid-column:1/-1;margin:0}aside details:not([open]){position:absolute;top:12px;right:108px}aside details summary{font-size:0}aside details summary:after{content:'設定';font-size:13px}
+ #recent{max-height:42px}#bar{gap:3px}
+ #events summary{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ #events{padding:4px 3%}#rail #back{position:sticky;top:0;z-index:1}
+ #mobile button{min-height:42px}
+}
+#orders button{white-space:pre-line;line-height:1.5}
+#detail:focus-visible{outline:2px solid #448771;outline-offset:3px}
+#detail{scroll-margin-top:54px}
+#detail h3{margin:14px 0 6px}
+#detail .stage{font-weight:650;color:#154d41;display:block;margin:12px 0}
+#detail details{padding:12px 0;border-top:1px solid var(--line)}
+#detail .repeat{margin-top:18px;padding:12px;border:1px dashed #b9c9c0;border-radius:10px}
+#detail .repeat button{font-weight:600;border-color:#6d9988}
+#detail code{font-size:12px}
+#out .joblink{white-space:normal;text-align:left}
+@media(max-width:1050px){#rail button,#detail summary{min-height:44px}#rail #back{top:0;background:white}}
 </style>
 <aside><header><img src="/dock.svg" alt=""><b>MnemeDock</b></header>
-<button id="new">＋ 新對話</button><nav></nav><small>最近對話</small><div id="recent"></div>
+<button id="new">＋ 新對話</button><nav></nav><small id="state" role="status">尚未連線</small><div id="repos"></div><small>最近對話</small><div id="recent"></div>
 <details><summary>模型與連線</summary><button id="routes">查看主機設定</button><pre id="models"></pre></details></aside>
 <main><div class="row" id="bar">
 <div id="sessions" class="row"><input id="topic" aria-label="對話名稱" list="topics" value="日常" maxlength="80"><datalist id="topics"></datalist><button id="resume">載入對話</button></div>
 <select id="model" aria-label="聊天模型"><option value="">預設模型</option></select>
 <input id="key" type="password" placeholder="主機登入碼" aria-label="登入碼" autocomplete="off">
 <button id="monitor" title="主機狀態與專案">主機</button><button id="lock">鎖定</button></div>
+<div id="mobile"><button id="talk" aria-label="聊天">對話</button><button id="queue">工單</button><button id="proofTab">證據</button></div>
 <div id="scroll"><div id="feed"><p id="tip"></p>
 <div id="hero"><img src="/dock.svg" alt=""><h1>今天想做什麼？</h1>
 <button id="video">影片企劃</button><button id="compare">比較方案</button><button id="inspect">審查變更</button></div>
@@ -58,7 +107,11 @@ section{padding-top:4px}form textarea{height:64px}#tip{margin:7px 0}#tools{margi
 <input id="sha" placeholder="完整 base SHA" aria-label="SHA"><textarea id="message" rows="3" aria-label="內容"></textarea>
 <button>送出</button></form>
 <p id="note" role="status"></p>
-<button id="assess" hidden>送出這份差異給模型審查</button></section></main>
+<button id="assess" hidden>送出這份差異給模型審查</button></section><details id="events"><summary>事件紀錄</summary><ol></ol></details></main>
+<div id="rail" role="complementary" aria-label="工單與證據">
+<button id="back">← 返回工作區</button><h2>工單與證據</h2><small id="scope">登入後選擇對話</small>
+<div id="orders"></div><button id="unbound">未歸屬工單</button>
+<div id="detail" tabindex="-1"></div></div>
 <script>
 
 const el=s=>document.querySelector(s), tabs=[
@@ -66,9 +119,79 @@ const el=s=>document.querySelector(s), tabs=[
 ['記憶','memory','只查本機的對話和檔案索引。結果不會自動送給模型。','查詢','搜尋過去的決策或檔案內容'],
 ['PR','review','讀取 GitHub 差異與檢查紀錄。模型審查需另行啟用。','取得證據'],
 ['草稿','draft','建立後請在主機的隔離工作區批准派工。','儲存工單','列出目標、允許修改的檔案與驗收方式'],
-['工單','jobs','顯示最近 30 筆。回合結束仍需核對變更與測試。','重新整理']]
+['工單','jobs','依對話分頁。回合結束仍需核對變更與測試。','重新整理']]
 let tab=0,busy=false,review=null,pending=null
 const out=el('#out'),q=el('#message'),btn=el('form button'),note=el('#note'),topic=el('#topic')
+let host='',cid='',fresh=false,readonly=false,operation='',draftBody='',selectedRepo='',selectedBase=''
+const uuid=()=>crypto.randomUUID().replaceAll('-','')
+let lastScroll=0,disconnected=false
+function offline(){
+ disconnected=true
+ el('#state').className=''
+ el('#state').textContent='離線 · 請重新載入對話'
+ el('#resume').textContent='重新連線'
+ el('#resume').hidden=false
+ el('#sessions').hidden=false
+ btn.disabled=true
+}
+window.addEventListener('offline',offline)
+window.addEventListener('online',()=>{if(disconnected)note.textContent='請重新連線，核對原操作。'})
+
+function resetRail(){
+ for(const sel of ['#orders','#detail','#events ol'])el(sel).replaceChildren()
+ el('#scope').textContent='尚未選擇對話'
+ el('#events summary').textContent='事件紀錄'
+}
+function choose(id){
+ resetRail()
+ selectedRepo=selectedBase=''
+
+ cid=id;pending=null;operation=''
+ if(host)sessionStorage.setItem('dock:'+host,cid)
+}
+async function connect(){
+ const identity=await api('identity')
+ if(!identity.host||host&&identity.host!==host)throw Error()
+ disconnected=false;el('#resume').textContent='載入對話'
+ readonly=identity.readonly
+ if(!host){
+ host=identity.host
+ if(!fresh){
+ cid=sessionStorage.getItem('dock:'+host)||''
+ if(cid){
+ const active=(await api('conversations')).find(n=>n.id===cid)
+ if(active)topic.value=active.name
+ else choose('')
+ const id=sessionStorage.getItem('turn:'+host+cid)
+ if(id&&cid){
+ const row=await api('turn',{conversation:cid,id})
+ if(!row.reply||row.reply.status==='UNKNOWN')pending={id,question:row.question}
+ }
+ }
+ }
+ }
+ el('#state').textContent=readonly?'唯讀 · 可檢視':'已連線 · '+host.slice(0,6)
+ el('#state').className='live'
+ el('#repos').replaceChildren()
+ for(const [name,repo] of Object.entries(identity.projects))
+ node(el('#repos'),'button',name).onclick=()=>{if(select(0))perform(()=>showProject(repo))}
+ return identity
+}
+async function ensureConversation(){
+ await connect()
+ if(!cid){
+ const repo=selectedRepo,base=selectedBase
+ const id=uuid(),r=await api('create',{conversation:id,name:topic.value.trim()})
+ if(r.id!==id)throw Error()
+ choose(id);selectedRepo=repo;selectedBase=base;fresh=false
+ }
+ return cid
+}
+async function pageOf(op,id,before){
+ const page=await api(op,{conversation:id,before})
+ if(!page.items)throw Error()
+ return page
+}
 function node(parent,tag,text){
  const n=document.createElement(tag);n.textContent=text;parent.append(n);return n
 }
@@ -76,14 +199,15 @@ function clear(){el('#sources').replaceChildren();el('#models').textContent='';o
 function select(i){
  if(busy)return false
  if(!hideStudio())return false
- tab=i;clear();el('#hero').hidden=i!==0;out.className=i===0?'chat':''
+ if(tab===0&&i!==0)lastScroll=el('#scroll').scrollTop
+ tab=i;clear();btn.disabled=disconnected||readonly&&[0,3].includes(tab);el('#hero').hidden=i!==0;out.className=i===0?'chat':''
  el('#sessions').hidden=el('#tools').hidden=i!==0
  el('#tip').textContent=tabs[i][2];btn.textContent=tabs[i][3]
  el('#repo').hidden=![2,3].includes(i);el('#pr').hidden=i!==2;el('#sha').hidden=i!==3
  q.hidden=i===2||i===4;q.value='';q.placeholder=tabs[i][4]||''
  el('nav').childNodes.forEach((b,j)=>b.className=j===i?'on':'');return true
 }
-tabs.forEach(([name],i)=>{let b=node(el('nav'),'button',name);b.onclick=()=>select(i)})
+tabs.forEach(([name],i)=>{let b=node(el('nav'),'button',name);b.onclick=()=>{if(i===0)return returnChat();select(i)}})
 function bottom(){el('#scroll').scrollTop=el('#scroll').scrollHeight}
 async function models(){
  const data=await api('models'),m=el('#model'),old=m.value
@@ -94,14 +218,14 @@ async function models(){
  if(data.models.includes(old))m.value=old
  if(!el('#repo').value)el('#repo').value=data.repo||''
 }
-el('#key').addEventListener('change',()=>{if(el('#key').value)models().catch(()=>{})})
+
 el('#key').onkeydown=e=>{if(e.key==='Enter')perform(resume)}
 el('#new').onclick=()=>{
- if(!select(0))return;topic.value='新對話 '+new Date().toLocaleString('zh-TW',{hour12:false});topic.focus();topic.select()
+ if(!select(0))return;choose('');fresh=true;topic.value='新對話 '+new Date().toLocaleString('zh-TW',{hour12:false});topic.focus();topic.select()
 }
 el('#compare').onclick=()=>{q.value='請比較以下方案，列出成本、限制、證據和建議。\n';q.focus()}
 el('#inspect').onclick=()=>select(2)
-let revision=0,project='',saved=''
+let planId='',revision=0,project='',saved=''
 const script=el('#script')
 function hideStudio(){
  if(!el('#studio').hidden&&script.value!==saved&&!confirm('放棄尚未儲存的企劃？'))return false
@@ -113,7 +237,8 @@ function openStudio(extra=''){
  perform(async()=>{
  project=topic.value.trim()
  if(!project){note.textContent='請填對話名稱';return}
- const r=await api('studio',{topic:project})
+ planId=await ensureConversation()
+ const r=await api('studio',{topic:project,conversation:planId})
  if(!Number.isInteger(r.version))throw Error()
  revision=r.version; saved=r.body
  script.value=(revision?saved:'# '+project+'\n\n## 題目、受眾與片長\n\n## 核心觀點與引用\n\n## 分鏡表\n時碼 | 口白 | A-roll | B-roll | 收音與字幕\n--- | --- | --- | --- | ---\n00:00 | | | |\n\n## 補拍清單\n- [ ] \n\n## 剪輯與交付規格\n')+(extra?'\n\n'+extra:'')
@@ -125,7 +250,7 @@ el('#edit').onclick=el('#video').onclick=()=>openStudio()
 el('#restore').onclick=()=>perform(async()=>{
  const v=Number(prompt('輸入較早的版本號，讀入後會替換未儲存草稿。按儲存才建立新版。最高可取 '+(revision-1)))
  if(!Number.isInteger(v)||v<1||v>=revision){note.textContent='沒有選到舊稿';return}
- const r=await api('studio',{topic:project,restore:v})
+ const r=await api('studio',{topic:project,conversation:planId,restore:v})
  if(r.version===v){script.value=r.body;el('#proof').replaceChildren();note.textContent='讀入版本 '+v+'，尚未存檔'}
  else note.textContent='無此版本'
 })
@@ -136,7 +261,7 @@ el('#preview').onclick=()=>{
 }
 script.oninput=()=>el('#proof').replaceChildren()
 el('#save').onclick=()=>perform(async()=>{
- const r=await api('studio',{topic:project,version:revision,body:script.value})
+ const r=await api('studio',{topic:project,conversation:planId,version:revision,body:script.value})
  if(r.status==='CONFLICT'){note.textContent='另一裝置已更新，先下載你的草稿再重新開啟。';return}
  if(!Number.isInteger(r.version))throw Error()
  revision=r.version;saved=r.body;el('#project').textContent=project+' · 版本 '+revision;note.textContent='已儲存'
@@ -148,7 +273,7 @@ el('#export').onclick=()=>{
  a.download='MnemeDock-plan.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 async function stream(args){
- const response=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op:'stream',...args})})
+ const response=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op:'stream',host,...args})})
  if(!response.ok)throw Error()
  el('#hero').hidden=true
  const card=node(out,'article','');node(card,'p',args.question)
@@ -173,26 +298,34 @@ async function stream(args){
 q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&matchMedia('(pointer:fine)').matches){e.preventDefault();el('form').requestSubmit()}}
 select(0)
 el('#lock').onclick=()=>{el('#key').value='';q.value='';saved=script.value;clear();location.reload()}
-for(const id of ['#topic','#repo','#pr','#key'])el(id).oninput=clear
+for(const id of ['#repo','#pr'])el(id).oninput=clear
+topic.oninput=()=>{choose('');fresh=true;clear()}
+el('#key').oninput=()=>{disconnected=false;btn.disabled=false;fresh=false;operation='';clear();resetRail();el('#repos').replaceChildren();el('#state').textContent='尚未連線';el('#state').className='';el('#topics').replaceChildren();el('#model').replaceChildren(new Option('預設模型',''));el('#proof').replaceChildren();el('#repo').value=el('#sha').value='';if(host){q.value='';topic.value='日常';file.value='';file.onchange()}host='';cid='';pending=null;readonly=false;selectedRepo=selectedBase='';el('#recent').replaceChildren();el('#studio').hidden=true;script.value=saved=''}
 async function api(op,args={}){
- const r=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op,...args})})
+ if(disconnected&&['create','draft','repeat_draft','decide','assess','withdraw','request_work','search','studio'].includes(op))throw Error()
+ const r=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op,host,...args})})
  if(!r.ok)throw Error()
- return r.json()
+ const result=await r.json()
+ if(result.status==='READ_ONLY')throw Error()
+ return result
 }
 async function perform(action){
  if(busy)return
  busy=true
  const controls=document.querySelectorAll('input,textarea,select,button:not(#lock)')
  controls.forEach(x=>x.disabled=true);note.textContent='處理中…'
- try{await action()}catch{note.textContent='連線失敗，請確認登入碼和隧道。重送前請查詢原紀錄。'}
- finally{busy=false;controls.forEach(x=>x.disabled=false)}
+ try{await action()}catch{offline();note.textContent='連線失敗，請確認登入碼和隧道。重送前請查詢原紀錄。'}
+ finally{if(note.textContent==='處理中…')note.textContent='已更新';busy=false;controls.forEach(x=>x.disabled=false)
+ if(disconnected)offline()
+ else if(readonly){btn.disabled=[0,3].includes(tab);el('#save').disabled=true}
+ }
 }
 el('#routes').onclick=()=>perform(async()=>{
  const m=await api('routes')
  el('#models').textContent=['聊天','審查','施工'].map((label,i)=>label+' · '+(m[['chat','review','build'][i]]||'未設定')).join('\n')+'\n僅顯示設定，尚未驗證可用額度。'
 })
-function draftFrom(text,repo='',sha=''){
- if(!select(3))return;el('#repo').value=repo;el('#sha').value=sha;q.value=text.slice(0,4000)
+function draftFrom(text,repo=selectedRepo,sha=selectedBase){
+ if(!select(3))return;operation='';el('#repo').value=repo;el('#sha').value=sha;q.value=text.slice(0,4000)
  note.textContent='請核對目標、範圍及 SHA。'+(text.length>4000?'內容已截短。':'尚未派工。')
  q.focus()
 }
@@ -287,17 +420,26 @@ function table(card,rows){
  }
 }
 function progress(a,id){
- const b=node(a,'button','進度與批准'),box=node(a,'div','')
+ const b=node(a,'button','進度與批准')
+ node(a,'div','').className='approval'
  b.onclick=()=>perform(async()=>{
- const info=await api('inspect',{job_id:id})
+ const info=await inspectOrder(id)
+ const box=a.querySelector('.approval')
  box.replaceChildren()
  node(box,'pre',info.events.map(x=>x.join(' · ')).join('\n')||'尚無執行紀錄')
  if(info.spec){
+ const item=JSON.parse(info.job.payload)
+ node(box,'p','目標 '+item.repo+' · '+item.base+' · '+item.worker)
+ node(box,'p','外送：'+(info.spec.scope||'依主機核准路由')+' · 預算：'+(info.spec.budget??'未回報，請先核對'))
  node(box,'pre',JSON.stringify(info.spec,null,2))
  node(box,'small',info.phase+' · 到期 '+new Date(info.expiry*1000).toLocaleTimeString())
- if(info.phase==='WAITING')node(box,'button','批准這一次執行').onclick=()=>perform(async()=>{
+ if(!readonly&&info.phase==='WAITING')node(box,'button','批准這一次執行').onclick=()=>perform(async()=>{
  const code=prompt('確認目標、分支、模型、費用及差異分享設定後，輸入主機的單次碼')
  note.textContent=code?(await api('decide',{job_id:id,ticket:info.ticket,code})).status:'已取消'
+ if(code){
+ await inspectOrder(id)
+ if(note.textContent==='APPROVED')note.textContent='APPROVED · 主機已接受批准，請讀回執行結果'
+ }
  })
  }
  if(info.patch){
@@ -338,18 +480,37 @@ function answer(card,text){
  node(card,'small','勾選只在本頁有效')
 }
 async function resume(){
+ await connect()
  await models()
- const names=await api('topics')
+ const names=await api('conversations')
  el('#recent').replaceChildren()
- for(const name of names)node(el('#recent'),'button',name).onclick=()=>{if(!hideStudio())return;select(0);topic.value=name;perform(resume)}
  el('#topics').replaceChildren()
- for(const name of names)node(el('#topics'),'option',name).value=name
- const list=await api('history',{topic:topic.value.trim()})
+ for(const item of names){
+ const label=item.name+' · '+item.id.slice(0,6)
+ node(el('#recent'),'button',label).onclick=()=>{if(!select(0))return;choose(item.id);fresh=false;perform(resume)}
+ node(el('#topics'),'option',label).value=item.name
+ }
+ const current=names.find(n=>n.id===cid)
+ if(current)topic.value=current.name
+ else if(cid)choose('')
+ const page=cid?await pageOf('history',cid):{items:[]}
  clear()
+ const list=page.items.reverse()
  el('#hero').hidden=!!list.length||!el('#studio').hidden
- for(const item of list){
- const card=node(out,'article','')
+ function render(pageItems,before){
+ const fragment=document.createDocumentFragment()
+ if(before)node(fragment,'button','更早對話').onclick=e=>perform(async()=>{
+ const page=await pageOf('history',cid,before)
+ e.target.remove();render(page.items.reverse(),page.before)
+ })
+ for(const item of pageItems){
+ const card=node(fragment,'article','')
+ card.dataset.turn=item.id
  node(card,'p',item.question)
+ if(item.reply.status==='UNKNOWN'&&!readonly&&!item.replacement)node(card,'button','確認重試').onclick=()=>{
+ if(!confirm('前次可能已計費。以新 ID 將這段文字送給目前聊天模型一次？不含圖片，不會重新派工。'))return
+ perform(async()=>{await sendTurn({conversation:cid,topic:topic.value,question:item.question,retry_of:item.id,model:el('#model').value,mode:'chat',confirmed:true,image:null},true)})
+ }
  answer(card,item.reply.answer||item.reply.status)
  evidence(card,item.reply)
  if(item.reply.answer)node(card,'button','加入企劃').onclick=()=>openStudio(item.reply.answer)
@@ -357,10 +518,22 @@ async function resume(){
  node(card,'button','轉成草稿').onclick=()=>draftFrom(item.question)
  node(card,'small',item.created+' UTC · '+(item.reply.model||'模型未回報')+' · '+(item.reply.usage?.total_tokens??'未知')+' tokens')
  }
+ out.prepend(fragment)
+ }
+ render(list,page.before)
+ await orders(cid||null)
+ if(cid){
+ const last=sessionStorage.getItem('turn:'+host+cid)
+ const found=last&&(list.find(i=>i.id===last)||await api('turn',{id:last,conversation:cid}))
+ pending=last&&(!found.reply||found.reply.status==='UNKNOWN')?{id:last,question:found.question}:null
+ }
  bottom()
  note.textContent=list.length?'已載入 '+list.length+' 輪 · '+(list.at(-1).reply.model||list.at(-1).reply.status||'未知'):'尚無紀錄'
 }
-el('#resume').onclick=()=>perform(resume)
+el('#resume').onclick=()=>{
+ if(tab!==0&&!select(0))return
+ perform(resume)
+}
 async function monitor(){
  const d=await api('dashboard')
  if(!d.nodes){note.textContent='主機設定錯誤，請檢查 portal.json';return}
@@ -402,6 +575,7 @@ async function showProject(repo,question='',number=0){
  else node(a,'p','目前僅允許讀取。主機未開啟這個專案的模型審查。')
  }
  }else{
+ selectedRepo=d.repo;selectedBase=d.latest?.sha||d.evidence?.head||''
  if(d.latest)node(a,'p','預設分支 · '+d.latest.sha+' · '+d.latest.date+'\n'+d.latest.title)
  node(a,'small','最近更新的開放 PR（最多十筆），點選取得差異')
  for(const pr of d.pulls||[]){
@@ -410,7 +584,8 @@ async function showProject(repo,question='',number=0){
  b.onclick=()=>perform(()=>showProject(d.repo,'',pr.number))
  }
  if(d.pulls?.length===0)node(a,'p','沒有開放中的 PR')
- for(const c of d.ci||[])node(a,'p','全庫 CI · '+c.name+' · '+c.head+' · '+c.state)
+ for(const c of d.ci||[])node(a,'p','GitHub Actions · '+(c.branch||'分支未知')+' · '+(c.at||'時間未知')+' · '+c.name+' · '+c.head+' · '+c.state)
+ if(!d.latest||!d.ci?.some(c=>c.head===d.latest.sha))node(a,'small','預設分支 HEAD 的 CI 未確認')
  if(d.errors?.length)node(a,'small','未取得 '+d.errors.join(', ')+'，請檢查 gh 登入和權限')
  }
  node(a,'button','回對話').onclick=()=>perform(resume)
@@ -427,9 +602,31 @@ el('#assess').onclick=()=> {
  note.textContent='模型建議僅供參考，請核對最新版本。';bottom()
  })
 }
+async function sendTurn(payload,retry=false){
+ if(disconnected||readonly)throw Error()
+ if(!retry&&pending&&!pending.question){
+ if(!confirm('主機查無前次記錄，可能已計費。以新 ID 傳送現在的內容？'))return
+ pending=null
+ }
+ if(!retry&&pending&&pending.question===payload.question){
+ await resume()
+ note.textContent='已重新查詢。未知請核對原操作，再按確認重試。'
+ return
+ }
+ pending={...payload,id:uuid()}
+ sessionStorage.setItem('turn:'+host+cid,pending.id)
+ const reply=await stream(pending)
+ if(reply.status==='UNKNOWN'){
+ q.value='';await resume();note.textContent='UNKNOWN · 待核對，未自動重送';return
+ }
+ pending=null
+ if(reply.status){note.textContent=reply.status+' · 請查詢紀錄與主機設定。';return}
+ q.value='';file.value='';file.onchange();mode.value='chat';await resume()
+}
 el('form').onsubmit=e=>{
  e.preventDefault()
  perform(async()=>{
+ await connect()
  const text=q.value.trim(),repo=el('#repo').value.trim(),number=+el('#pr').value
  if(tab===0){
  const name=topic.value.trim()
@@ -437,7 +634,9 @@ el('form').onsubmit=e=>{
  const kind=mode.value,f=file.files[0]
  if(kind==='chat'&&!f&&!text.startsWith('/chat ')){
  if(/^(?:\/?status|主機狀態|主机状态|有哪些代理在跑)[？?]?$/i.test(text))return monitor()
- if(/^(?:\/repo|\/review)\s|進度|进度|審查|审查|回審|查專案|查项目|PR\s*#?\d+/i.test(text)){
+ const intent=await api('intent',{question:text})
+ if(typeof intent.project!=='boolean')throw Error()
+ if(intent.project){
  const match=text.match(/(?:PR\s*#?|#)\s*(\d+)/i)
  return showProject('',text,match?Number(match[1]):0)
  }
@@ -452,36 +651,196 @@ el('form').onsubmit=e=>{
  const question=text.replace(/^\/chat /,'')+(part.suffix||'')
  if(question.length>16000){note.textContent='文字合計上限 16000 字';return}
  const payload={model:el('#model').value,question,topic:name,mode:kind,image:part.image,confirmed:true}
- if(!pending||Object.keys(payload).some(k=>payload[k]!==pending[k]))
- pending={...payload,id:crypto.randomUUID().replaceAll('-','')}
- const reply=await stream(pending)
- if(reply.status){
- note.textContent=reply.status==='NO_EVIDENCE'?'NO_EVIDENCE · 找不到可用來源，未產生結論。':reply.status+' · 請查詢紀錄與主機設定。'
- if(reply.status!=='UNKNOWN')pending=null
- return
+ payload.conversation=await ensureConversation()
+ return sendTurn(payload)
  }
- pending=null;q.value='';file.value='';file.onchange();mode.value='chat';await resume();return
+ let data
+ if(tab===3){
+ const conversation=await ensureConversation(),sha=el('#sha').value.trim()
+ const body=JSON.stringify([conversation,repo,sha,text])
+ if(!operation||draftBody!==body){
+ const hash=await draftHash(body)
+ const key='draft:'+host+conversation
+ const saved=sessionStorage.getItem(key)?.split('.')
+ operation=saved?.[0]===hash?saved[1]:uuid();draftBody=body
+ sessionStorage.setItem(key,hash+'.'+operation)
  }
- const data=await api(tabs[tab][1],[{}, {q:text},{repo,number},{repo,sha:el('#sha').value.trim(),goal:text},{}][tab])
+ data=await api('draft',{repo,sha,goal:text,operation,conversation,reuse:true})
+ }else if(tab===4){
+ const page=await pageOf('jobs',cid||null)
+ data=page.items;data.before=page.before
+ }else data=await api(tabs[tab][1],tab===1?{q:text}:{repo,number})
  clear()
  if(tab===1&&data.hits){
  for(const hit of data.hits){const a=node(out,'article','');node(a,'small',hit.source+' · '+hit.ref+' #'+hit.step);node(a,'p',hit.excerpt);node(a,'button','帶入聊天').onclick=()=>{select(0);q.value='[記憶資料 '+hit.source+' '+hit.ref+']\n'+hit.excerpt;q.focus()}}
  node(out,'pre',data.hits.length+' 筆 '+data.errors.join(' · '))
  }else if(tab===4&&Array.isArray(data)){
  if(!data.length)node(out,'p','尚未建立工單')
- for(const job of data){const a=node(out,'article','');const item=JSON.parse(job.payload)
- progress(a,job.id)
- node(a,'small',item.repo+' · '+job.state);if(['DRAFT','REQUESTED'].includes(job.state)){
- const pendingJob=job.state==='REQUESTED'
- node(a,'button',pendingJob?'撤回請求':'送到主機待辦').onclick=()=>perform(async()=>{
- const response=await api(pendingJob?'withdraw':'request_work',{job_id:job.id})
- note.textContent=(response.state||'ERROR')+' · 請重新整理，執行仍需主機確認。'
- })
- }node(a,'p',item.goal);node(a,'pre',job.id+'\n'+item.base+(job.receipt?'\n'+job.receipt:''))}
+ renderJobs(data,data.before)
  }else{
- node(out,'pre',JSON.stringify(data,null,2))
+ if(tab===3&&data.id){
+ const item=JSON.parse(data.payload)
+ node(out,'pre',data.state+' · '+data.id.slice(0,10)+'\n'+item.repo+' · '+item.base+'\n'+item.goal)
+ jobLink(out,data)
+ await orders(cid);await inspectOrder(data.id)
+ node(out,'button','工單清單').onclick=()=>{if(select(4))el('form').requestSubmit()}
+ }else node(out,'pre',JSON.stringify(data,null,2))
  if(tab===2&&data.head){review={repo,number,head:data.head,snapshot:data.snapshot};el('#assess').hidden=false;node(out,'button','從此 PR 建立草稿').onclick=()=>draftFrom('檢查 PR #'+number+' 的變更，補上回歸測試。',repo,data.head)}
  }
  })
+}
+function renderJob(a,job,phase=job.state){
+ const item=JSON.parse(job.payload)
+ a.dataset.order=job.id
+ a.replaceChildren()
+ node(a,'small',item.repo+' · '+job.id.slice(0,10)+' · '+(stages[phase]||phase)+' · '+phase)
+ node(a,'p',item.goal)
+ jobLink(a,job)
+ progress(a,job.id)
+ if(!readonly&&['DRAFT','REQUESTED'].includes(job.state)){
+ const requested=job.state==='REQUESTED'
+ node(a,'button',requested?'撤回請求':'送到主機待辦').onclick=()=>perform(async()=>{
+ const response=await api(requested?'withdraw':'request_work',{job_id:job.id})
+ await inspectOrder(job.id)
+ note.textContent=(response.state||'ERROR')+' · 執行仍需主機確認。'
+ })
+ }
+ node(a,'pre',job.id+'\n'+item.base+(job.receipt?'\n'+job.receipt:''))
+}
+function renderJobs(data,before){
+ for(const job of data)renderJob(node(out,'article',''),job)
+ if(before)node(out,'button','更早工單').onclick=e=>perform(async()=>{
+ const page=await pageOf('jobs',cid||null,before)
+ e.target.remove();renderJobs(page.items,page.before)
+ })
+ }
+function returnChat(){
+ if(!select(0))return
+ perform(async()=>{await resume();el('#scroll').scrollTop=lastScroll;q.focus({preventScroll:true})})
+}
+el('#talk').onclick=returnChat
+el('#queue').onclick=()=>{if(select(4))el('form').requestSubmit()}
+let evidenceTrigger=null
+function showEvidence(trigger){
+ if(!matchMedia('(max-width:1050px)').matches)return
+ evidenceTrigger=trigger
+ document.body.classList.add('evidence')
+ el('#back').focus({preventScroll:true})
+}
+el('#proofTab').onclick=e=>showEvidence(e.currentTarget)
+el('#back').onclick=()=>{
+ document.body.classList.remove('evidence')
+ const target=evidenceTrigger?.isConnected?evidenceTrigger:el('#proofTab')
+ target.focus({preventScroll:true})
+}
+function jobLink(box,job){
+ const b=node(box,'button','查看原工單')
+ b.className='joblink'
+ b.onclick=()=>perform(async()=>{
+ await inspectOrder(job.id)
+ showEvidence(b.isConnected?b:el('#out [data-order="'+job.id+'"] .joblink'))
+ el('#detail').focus()
+ })
+}
+const stages={DRAFT:'草稿 · 未批准',REQUESTED:'等待主機選單',WAITING:'待批准 · 核對單次碼',APPROVED:'已批准 · 等待主機消耗',EXPIRED:'已過期 · 請主機重新核對',CANCELLED:'已取消 · 核對後重新請求',UNKNOWN_EXTERNAL_STATE:'執行不明 · 查主機，勿重派',FAILED:'失敗 · 檢查回執',RUNNING:'正在執行 · 稍後重新讀取',TURN_ENDED:'回合結束 · 核對差異',REVIEW_PENDING:'已完成 · 待回審',COMPLETED:'已完成'}
+function repeatOption(box,id,item){
+ const panel=node(box,'div','')
+ panel.className='repeat'
+ node(panel,'small','另開只複製任務內容，須重新申請批准。同一原單只衍生一張草稿。')
+ const b=node(panel,'button','以相同內容建立新工單')
+ b.onclick=()=>perform(async()=>{
+ if(readonly||disconnected||cid!==item.conversation)return
+ const next=await api('repeat_draft',{job_id:id,conversation:cid})
+ if(!next.id){node(panel,'p','無法另開，請核對原單狀態及主機執行器。');return}
+ const spec=JSON.parse(next.payload)
+ const body=JSON.stringify([cid,spec.repo,spec.base,spec.goal])
+ draftBody=body;operation=spec.operation
+ const hash=await draftHash(body)
+ sessionStorage.setItem('draft:'+host+cid,hash+'.'+operation)
+ sessionStorage.setItem('job:'+host+cid,next.id)
+ await orders(cid)
+ if(tab===4){
+ const page=await pageOf('jobs',cid)
+ out.replaceChildren();renderJobs(page.items,page.before)
+ }
+ el('#detail').focus()
+ note.textContent='目前工單 '+next.id.slice(0,10)+' · '+(stages[next.state]||next.state)
+ })
+}
+async function draftHash(body){
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body))
+ return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('evidence'))el('#back').click()})
+el('#unbound').onclick=()=>perform(()=>orders(null))
+async function orders(id,before){
+ const box=el('#orders'),page=await pageOf('jobs',id,before)
+ if(!before){
+ resetRail()
+ el('#scope').textContent=id?topic.value+' · '+id.slice(0,6):'未歸屬'
+ }
+ for(const job of page.items){
+ const item=JSON.parse(job.payload)
+ const b=node(box,'button',job.id.slice(0,10)+' · '+(stages[job.state]||job.state)+'\n'+item.goal.slice(0,42))
+ b.dataset.job=job.id
+ b.onclick=()=>perform(async()=>{await inspectOrder(job.id);el('#detail').focus()})
+ }
+ if(page.before)node(box,'button','載入更多').onclick=e=>perform(async()=>{e.target.remove();await orders(id,page.before)})
+ if(!box.childNodes.length)node(box,'p','還沒有工單。可從回答建立草稿。')
+ const last=sessionStorage.getItem('job:'+host+id)
+ if(!before&&last)await inspectOrder(last,id)
+}
+async function inspectOrder(id,expected=undefined){
+ const info=await api('inspect',{job_id:id}),job=info.job
+ if(!job)return
+ const box=el('#detail'),item=JSON.parse(job.payload)
+ if(expected!==undefined&&(item.conversation||null)!==expected)return
+ sessionStorage.setItem('job:'+host+(item.conversation||null),id)
+ for(const b of el('#orders').children){
+ const active=b.dataset.job===id
+ b.classList.toggle('active',active)
+ if(active)b.setAttribute('aria-current','true')
+ else b.removeAttribute('aria-current')
+ }
+ box.replaceChildren()
+ const phase=info.phase==='CONSUMED'||job.state==='DRAFT'?job.state:info.phase||job.state
+ const card=el('#out [data-order="'+CSS.escape(id)+'"]')
+ if(card)renderJob(card,job,phase)
+ const selected=el('#orders [aria-current]')
+ if(selected)selected.textContent=id.slice(0,10)+' · '+(stages[phase]||phase)+'\n'+item.goal.slice(0,42)
+ node(box,'h3',item.goal)
+ node(box,'code','工單 '+id.slice(0,10)+' · '+item.repo)
+ node(box,'span',stages[phase]||phase).className='stage'
+ if(job.state==='DRAFT')node(box,'small','尚無回執。到工單頁送至主機待辦，核對單號後再批准。')
+ if(!['REVIEW_PENDING','COMPLETED','TURN_ENDED'].includes(job.state)){
+ node(box,'button','更新工單狀態').onclick=()=>perform(async()=>{await inspectOrder(id);box.focus()})
+ }
+ if(job.receipt){
+ let result=job.receipt
+ try{result=JSON.parse(job.receipt).result||job.receipt}catch{}
+ node(box,'pre',result)
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id+'\n'+job.receipt))
+ if(!box.isConnected||sessionStorage.getItem('job:'+host+(item.conversation||null))!==id)return
+ node(box,'small','回執指紋 · '+Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join(''))
+ }
+ const meta=node(box,'details','')
+ meta.open=['DRAFT','REQUESTED'].includes(job.state)
+ node(meta,'summary','目的、權限與完整單號')
+ const dl=node(meta,'dl','')
+ for(const [k,v] of Object.entries({'目的專案':item.repo,'Revision':item.base,'執行器':item.worker,'外送範圍':info.spec?.scope||'依主機核准路由與工作區權限','預算':info.spec?.budget??'未回報 · 主機須先核對','對話 ID':item.conversation||'舊版未記錄','單號':id,'操作 ID':item.operation||'舊版未記錄'})){
+ node(dl,'dt',k);node(dl,'dd',v)
+ }
+ progress(box,id)
+ if(!readonly&&cid&&item.conversation===cid&&job.receipt&&['REVIEW_PENDING','COMPLETED','TURN_ENDED'].includes(job.state))repeatOption(box,id,item)
+ const events=el('#events ol')
+ events.replaceChildren()
+ let timeline=info.timeline
+ while(timeline.length){
+ for(const e of timeline)node(events,'li',e.seq+' · '+e.phase+' · '+e.stamp+' UTC')
+ if(timeline.length<100)break
+ timeline=(await api('inspect',{job_id:id,after_seq:timeline.at(-1).seq})).timeline
+ }
+ el('#events summary').textContent='事件紀錄 · '+(events.lastChild?.textContent||phase)
+ return info
 }
 </script></html>

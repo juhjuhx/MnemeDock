@@ -1,6 +1,42 @@
-# MnemeDock 日常使用 · R5 至 R7 試用版
+# MnemeDock · M1 與手機日用入口
 
-保留 Python 3.11、SQLite、瀏覽器原生 HTML、JS 和 CSS。用 A770 當主機，M1 和手機透過 SSH 共用同一份紀錄。舊版請停服務、備份 ~/.mneme-dock，再切換程式目錄。首次使用照 [主機、M1、Termux Widget 安裝](WORKSPACE.md)。啟動用 `./mneme` 或 `.\mneme.cmd`。網址 http://127.0.0.1:8435/ 。終端 Login 碼只給自己的裝置。資料包含附件、文字、向量及選配差異，保存在主機明文 SQLite。請用磁碟加密並限制帳戶。僅單人，沒有雲端帳號或離線同步。
+## 現行版與隔離版
+
+目前正式 Hub 是 104757c，仍使用原桌面入口和資料。新版未部署。現行版在線請使用「開啟現行版.command」，它只在 8435 首頁內容吻合時開頁，不能啟動或停止服務。原桌面 MnemeDock.command 保留作舊版冷啟動。舊版沒有新版管理介面，若本人要停舊版，先核對沒有工作或待批准，在當初啟動 Hub 的終端按 Ctrl+C。不要關 Magpie。
+
+「隔離驗收.command」使用 127.0.0.1:18435 與 ~/.mneme-dock-preview，合成資料、唯讀、無模型。主機視窗保持開啟，瀏覽器輸入該視窗 Login，點「載入對話」，從最近對話選擇短 ID，再從工單查看結果。再次點入口只開頁，登入碼仍在第一次的視窗。用「停止隔離版.command」或在隔離視窗按 Ctrl+C。這份資料不會同步到正式主機。
+
+## 正式切換需本人批准
+
+1. 在已核准維護時段確認沒有執行中、未知或待批准的工作，保留原桌面入口和舊版目錄。既有備份只代表當時狀態。停止舊版後對最新 orders.sqlite 再用 SQLite backup API 備份到本人私有目錄，另以空目錄還原並 quick_check、比對 turns/jobs/gates/timeline。設定、密鑰與工程包分離。切勿覆蓋使用中的庫，個人資料匯出不含完整派工。
+2. 在固定新目錄解開候選，確認 REVISION、SHA256SUMS、Python 3.11+，並確認原 8435 已空出。確認 DOCK_HOME 指向本人預期的資料目錄。若舊版沒有 records 而預期有資料，先對帳，不搬空庫。用既有 provision.py --reuse --shortcuts 指定一個新建空資料夾，檢查新產生的 MnemeDock.command；保留舊入口備份，核准後才移換桌面捷徑。避免不同版本共寫同一目錄。啟動會撤回未完成的單次批准。
+3. 新版用 ./mneme 或新桌面入口。啟動後再次雙擊只開同一頁，資料目錄、版本不符或陌生服務占埠時拒絕。./mneme --status 查啟動器、Hub、Magpie 清單，不能據此認定模型已回覆。./mneme --stop 只讓相同版本及資料目錄的 Hub 自行停止，不關 Magpie。主機 Login 每次重啟更新，不保存於手機捷徑。
+4. 回退先停新版並保存最新資料快照，以隔離副本驗證舊程式相容性，再使用原版目錄和原入口。切換後有新紀錄不得直接覆回舊快照。若需舊資料，先把快照還原到另一個空目錄另行核對。
+
+## 手機第一次配對
+
+只在新 Hub 已正式啟動、私網 SSH 已核准、M1 主機指紋能從可信來源核對後操作。不要把 8435、3425 或 SSH 對公網開放。手機只轉送 8435。手機不裝代理，不複製模型金鑰。
+
+用可信方式將同一包「雙端配對.zip」放在 Android 下載目錄。核對外包 SHA-256 後用 Termux 及同來源的 Termux:Widget。在 Termux 第一次授予下載資料夾讀取權，安裝所需工具並在新的目錄解壓。
+
+```bash
+termux-setup-storage
+pkg install openssh curl unzip coreutils
+d=$(mktemp -d) && cd "$d" &&
+unzip "$HOME/storage/downloads/雙端配對.zip" &&
+sha256sum -c SHA256SUMS &&
+bash Connect.command --install
+```
+
+首次輸入核准的 SSH 帳號@私網主機，逐字比對指紋，不相符立即中止。SSH 驗證與網頁 Login 是兩項不同的驗證。成功後在 Android 桌面新增 Termux:Widget，選 MnemeDock。日後點它或輸入 mneme，重用自己的隧道，斷線時重點。若隧道卡住先 mneme --stop 再 mneme，換目的地先關舊網頁及隧道，再 mneme --setup。停止只關自己的 SSH control socket。若版本不符，停止並取同一版配對包，不要從舊分支下載。
+
+## 另一台電腦
+
+同一包解壓後保留 REVISION 在旁邊。Mac/Linux 執行 shasum -a 256 -c SHA256SUMS 或 sha256sum -c SHA256SUMS，然後 bash Connect.command。停止用 bash Connect.command --stop。Windows 用 PowerShell Get-FileHash 核對 ZIP，解壓後雙擊 Connect.cmd，使用內建 OpenSSH Client，保留 SSH 視窗，結束時只關該視窗。電腦和手機分別用同一 M1 的 Login 選相同對話短 ID 和工單號，核對相同回執，不重按申請或另開。
+
+## 真工單限制
+
+先確認明確獲准的模型、用量、唯一 executor、唯讀權限與合成 repo。既有 --arm 是主機核對與批准流程，並不提供完整唯讀沙盒。無法確保唯讀、禁止模型切換或獨立觀測上游呼叫時，不執行真工單。禁止用合成回執代替真機驗收。
 
 ## 從一個問題到分鏡表
 
@@ -21,7 +57,7 @@
 
 主機需事先完成 [Magpie 與 OpenCode 設定](START-HERE.md)。聊天 API 和 CLI provider 各自配置。主機設定相同模型可省掉日常切換。用 PR 頁取得允許的 repo 差異後另按模型審查。把回答轉成工單、核對完整 SHA、送到主機待辦。模型只能看到取得的內容，留意 patch 截斷。
 
-在 A770 準備目標 repo 的乾淨 dock/ 分支，origin 符合工單，HEAD 等於基準。另開終端回 MnemeDock 目錄，執行 `./mneme --arm`。選待辦、填獨立工作區絕對路徑，核對並輸入工單 ID。主機顯示五分鐘單次碼。手機在工單按重新整理、進度與批准，核對目標與模型再輸入單次碼。三次錯誤、撤回或到期需重來。這需要人在主機操作或另有受信任的主機終端，無人值守尚未開放。直接主機批准仍可用 --work。
+在 M1 準備目標 repo 的乾淨 dock/ 分支，origin 符合工單，HEAD 等於基準。另開終端回 MnemeDock 目錄，執行 `./mneme --arm`。選待辦、填獨立工作區絕對路徑，核對並輸入工單 ID。主機顯示五分鐘單次碼。手機在工單按重新整理、進度與批准，核對目標與模型再輸入單次碼。三次錯誤、撤回或到期需重來。這需要人在主機操作或另有受信任的主機終端，無人值守尚未開放。直接主機批准仍可用 --work。
 
 預設只回傳耗時、退出碼與追蹤變更統計。加 --share-patch 會保存追蹤差異和新檔名，任何持登入碼的裝置都能查看，可能包含秘密。超過 128000 位元組或檔名合計超過 8000 位元組則略過。進度需手動刷新。TURN_ENDED 僅代表程序正常退出，UNKNOWN_EXTERNAL_STATE 需查原工作區和 CLI，不能自行重試。CLI 的權限和花費仍由使用者環境控制。請使用隔離帳戶。
 
