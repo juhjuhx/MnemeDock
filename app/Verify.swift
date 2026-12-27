@@ -39,6 +39,14 @@ extension Client {
         el('#key').value=token
         el('#resume').click()
         await wait(()=>!busy && host)
+        for(const gate of ['EXPIRED','CANCELLED']){
+            for(const state of ['RUNNING','FAILED','UNKNOWN_EXTERNAL_STATE','REVIEW_PENDING','COMPLETED']){
+                if(displayPhase(state,gate)!==state) throw Error('stale gate')
+            }
+            if(displayPhase('REQUESTED',gate)!==gate) throw Error('missing gate')
+        }
+        download('answer.md','驗收')
+        await wait(()=>window.exportOK)
         select(3)
         el('#repo').value='sample/project'
         el('#sha').value='a'.repeat(40)

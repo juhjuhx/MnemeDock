@@ -2,6 +2,12 @@
 
 這個版本從 ad5a7ba6 的工作台接續。原生視窗共用 app/connect.html，連線後由同一份 Hub index.html 提供工作畫面。Apple 共用 WebKit 控制器，其他系統只包裝系統 WebView。無原生 JS bridge、遠端停止、第二個資料庫或背景派工。M1 與 Android 已能在現有 SDK 打包，故無須加入 Tauri 或 Node。正式 Web 部署和舊捷徑沒有切換。
 
+## 附件與下載
+
+Android 在已配對工作台按「附件」後，用系統檔案選擇器選一份文件。取消不送出，選完仍需按傳送。Mac 在工作台下載回答、企劃、表格、差異或圖片時選擇儲存位置，iOS 用分享面板選「儲存到檔案」。請只在可信儲存位置保存資料。外部網頁導覽仍關閉。
+
+只有等待主機處理的單會顯示批准階段。若舊批准已取消或過期，主機後來另行執行，請以工單當前狀態及回執為準。
+
 ## 開啟與復原
 
 1. 從 [Builder 回執](https://github.com/juhjuhx/MnemeDock/issues/4#issuecomment-8114309001) 核對來源與可下載項目。Actions artifact 外層先解壓，再對內層檔案執行 `shasum -a 256 檔案` 或 `Get-FileHash 檔案`，與對應 JSON 的 sha256 比較。每台只安裝符合平台的檔案。

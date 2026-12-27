@@ -1,6 +1,9 @@
 package io.github.juhjuhx.mnemedock.internalqa;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.content.ActivityNotFoundException;
+import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.*;
 import android.widget.Toast;
@@ -12,7 +15,30 @@ public final class Client extends Activity {
     private static final String ROOT = "http://127.0.0.1:19435/";
     private String paired;
 
+    private static final int PICK = 41;
+    private ValueCallback<Uri[]> pending;
+
+    private void finishPick(Uri uri) {
+        ValueCallback<Uri[]> callback = pending;
+        pending = null;
+        if (callback != null) callback.onReceiveValue(uri == null ? null : new Uri[]{uri});
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request != PICK) { super.onActivityResult(request, result, data); return; }
+        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (paired == null || !paired.equals(web.getUrl()) || uri == null
+                || !"content".equals(uri.getScheme()) || uri.getAuthority() == null
+                || checkUriPermission(uri, android.os.Process.myPid(), android.os.Process.myUid(),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            finishPick(null);
+            return;
+        }
+        finishPick(uri);
+    }
+
     private void home() {
+        finishPick(null);
         paired = null;
         web.loadDataWithBaseURL(null, page, "text/html", "utf-8", null);
     }
@@ -38,7 +64,26 @@ public final class Client extends Activity {
         settings.setAllowContentAccess(false);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         CookieManager.getInstance().setAcceptCookie(false);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                       FileChooserParams params) {
+                if (paired == null || !paired.equals(view.getUrl()) || pending != null
+                        || params.getMode() != FileChooserParams.MODE_OPEN) {
+                    callback.onReceiveValue(null);
+                    return true;
+                }
+                pending = callback;
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try { startActivityForResult(pick, PICK); }
+                catch (ActivityNotFoundException ex) {
+                    finishPick(null);
+                    Toast.makeText(Client.this,"找不到系統檔案選擇器",Toast.LENGTH_LONG).show();
+                }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req) {
                 String url=req.getUrl().toString();
@@ -67,6 +112,7 @@ public final class Client extends Activity {
         if (paired!=null) home(); else finish();
     }
     @Override protected void onDestroy() {
+        finishPick(null);
         if (web!=null) web.destroy();
         super.onDestroy();
     }

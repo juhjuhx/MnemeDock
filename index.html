@@ -790,6 +790,9 @@ async function orders(id,before){
  const last=sessionStorage.getItem('job:'+host+id)
  if(!before&&last)await inspectOrder(last,id)
 }
+function displayPhase(state,gate){
+ return state==='REQUESTED' && ['WAITING','APPROVED','CANCELLED','EXPIRED'].includes(gate)?gate:state
+}
 async function inspectOrder(id,expected=undefined){
  const info=await api('inspect',{job_id:id}),job=info.job
  if(!job)return
@@ -803,7 +806,7 @@ async function inspectOrder(id,expected=undefined){
  else b.removeAttribute('aria-current')
  }
  box.replaceChildren()
- const phase=info.phase==='CONSUMED'||job.state==='DRAFT'?job.state:info.phase||job.state
+ const phase=displayPhase(job.state,info.phase)
  const card=el('#out [data-order="'+CSS.escape(id)+'"]')
  if(card)renderJob(card,job,phase)
  const selected=el('#orders [aria-current]')

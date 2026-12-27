@@ -10,6 +10,7 @@ import UIKit
     let root = "http://127.0.0.1:19435/"
     var paired = ""
     var message = ""
+    private var exports = [ObjectIdentifier:URL]()
     override init() {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
@@ -28,6 +29,11 @@ import UIKit
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = action.request.url?.absoluteString ?? ""
+        if action.shouldPerformDownload, !paired.isEmpty, webView.url?.absoluteString == paired,
+           action.sourceFrame.isMainFrame,
+           url.hasPrefix("blob:"+root) || url.hasPrefix("data:image/png;base64,") || url.hasPrefix("data:image/jpeg;base64,") {
+            return decisionHandler(.download)
+        }
         if action.targetFrame?.isMainFrame == true {
             if url == "about:blank" && paired.isEmpty { return decisionHandler(.allow) }
             if url.hasPrefix(root+"app/"),
@@ -202,6 +208,64 @@ extension Client {
             done(alert?.textFields?.first?.text ?? "")
         })
         controller.present(alert,animated:true)
+        #endif
+    }
+}
+
+extension Client: WKDownloadDelegate {
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                  suggestedFilename name: String, completionHandler: @escaping (URL?) -> Void) {
+        guard ["MnemeDock-plan.md","answer.md","table.csv","changes.txt","dock.png","dock.jpg"].contains(name)
+        else { return completionHandler(nil) }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        do {
+            try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false)
+            let file = dir.appendingPathComponent(name)
+            exports[ObjectIdentifier(download)] = file
+            completionHandler(file)
+        } catch { completionHandler(nil) }
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let file = exports.removeValue(forKey:ObjectIdentifier(download)) {
+            try? FileManager.default.removeItem(at:file.deletingLastPathComponent())
+        }
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = exports.removeValue(forKey:ObjectIdentifier(download)) else { return }
+        let dir = file.deletingLastPathComponent()
+        #if QA
+        defer { try? FileManager.default.removeItem(at:dir) }
+        if (try? Data(contentsOf:file)) == Data("驗收".utf8) {
+            view.evaluateJavaScript("window.exportOK=true")
+        }
+        #elseif os(macOS)
+        guard let window = view.window else {
+            try? FileManager.default.removeItem(at:dir)
+            return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = file.lastPathComponent
+        panel.beginSheetModal(for:window) { result in
+            defer { try? FileManager.default.removeItem(at:dir) }
+            guard result == .OK, let destination = panel.url else { return }
+            do { try Data(contentsOf:file).write(to:destination,options:.atomic) }
+            catch { NSApp.presentError(error) }
+        }
+        #elseif os(iOS)
+        guard let controller = view.window?.rootViewController, controller.presentedViewController == nil else {
+            try? FileManager.default.removeItem(at:dir)
+            return
+        }
+        let share = UIActivityViewController(activityItems:[file],applicationActivities:nil)
+        share.popoverPresentationController?.sourceView = view
+        share.completionWithItemsHandler = { _,_,_,_ in try? FileManager.default.removeItem(at:dir) }
+        controller.present(share,animated:true)
         #endif
     }
 }
