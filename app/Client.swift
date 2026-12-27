@@ -1,6 +1,7 @@
 import WebKit
 #if os(macOS)
 import AppKit
+import UniformTypeIdentifiers
 #else
 import UIKit
 #endif
@@ -8,6 +9,12 @@ import UIKit
 @MainActor final class Client: NSObject, WKNavigationDelegate, WKUIDelegate {
     let view: WKWebView
     let root = "http://127.0.0.1:19435/"
+    #if os(macOS)
+    var picker: AttachmentPicker?
+    #if QA
+    var attempts = 0
+    #endif
+    #endif
     var paired = ""
     var message = ""
     private var exports = [ObjectIdentifier:URL]()
@@ -21,6 +28,9 @@ import UIKit
         home()
     }
     func home(_ notice: String = "") {
+        #if os(macOS)
+        picker?.cancel()
+        #endif
         message = notice
         paired = ""
         let url = Bundle.main.url(forResource:"connect",withExtension:"html")!
@@ -269,3 +279,126 @@ extension Client: WKDownloadDelegate {
         #endif
     }
 }
+
+#if os(macOS)
+extension Client {
+    static let attachmentLimits = ["txt":64000, "md":64000, "csv":64000, "srt":64000, "json":64000,
+                                   "png":2000000, "jpg":2000000, "jpeg":2000000]
+
+    static func permitted(_ url: URL) -> Bool {
+        guard url.isFileURL, let limit = attachmentLimits[url.pathExtension.lowercased()],
+              let info = try? FileManager.default.attributesOfItem(atPath:url.path),
+              info[.type] as? FileAttributeType == .typeRegular,
+              let size = info[.size] as? Int else { return false }
+        return size <= limit
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        guard picker == nil, webView === view, let window = view.window, window.isVisible,
+              window.attachedSheet == nil, frame.isMainFrame, frame.webView === view,
+              !paired.isEmpty, frame.request.url?.absoluteString == paired,
+              view.url?.absoluteString == paired, !view.isLoading,
+              !parameters.allowsMultipleSelection, !parameters.allowsDirectories else {
+            return completionHandler(nil)
+        }
+        let request = AttachmentPicker(self, window, completionHandler)
+        picker = request
+        request.start()
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        picker?.cancel()
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        picker?.cancel()
+    }
+}
+
+@MainActor final class AttachmentPicker: NSObject {
+    private weak var client: Client?
+    private weak var window: NSWindow?
+    private let page: String
+    private var callback: (([URL]?) -> Void)?
+    private let panel = NSOpenPanel()
+    private var monitor: Task<Void,Never>?
+
+    init(_ client: Client, _ window: NSWindow, _ callback: @escaping ([URL]?) -> Void) {
+        self.client = client
+        self.window = window
+        self.page = client.paired
+        self.callback = callback
+        super.init()
+        NotificationCenter.default.addObserver(self, selector:#selector(cancel), name:NSWindow.willCloseNotification, object:window)
+    }
+
+    private var current: Bool {
+        guard let client, let window else { return false }
+        return client.picker === self && window.isVisible && client.view.window === window &&
+            client.paired == page && client.view.url?.absoluteString == page && !client.view.isLoading
+    }
+
+    // Read only the public instance banner. No login key or attachment data leaves the page.
+    private func connected() async -> Bool {
+        guard current, let client else { return false }
+        let result = try? await client.view.callAsyncJavaScript("""
+            if (!host || readonly || disconnected || !navigator.onLine) return false
+            const r = await fetch('/mneme-version', {cache:'no-store',redirect:'error',
+                credentials:'omit',signal:AbortSignal.timeout(2500)})
+            const fields = (await r.text()).trim().split(' ')
+            return r.ok && fields.length===3 && fields[0]==='MnemeDock/1' &&
+                location.pathname==='/app/'+fields[2] && !!host && !readonly && !disconnected
+            """, arguments:[:], in:nil, contentWorld:.page)
+        return current && result as? Bool == true
+    }
+
+    func start() {
+        panel.allowsMultipleSelection = false
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.resolvesAliases = false
+        panel.allowedContentTypes = Client.attachmentLimits.keys.compactMap { UTType(filenameExtension:$0) }
+        panel.message = "文字、MD、CSV、JSON、SRT ≤ 64 KB，PNG、JPEG ≤ 2 MB。選取後仍須確認傳送。"
+        monitor = Task {
+            guard await connected(), let window, window.attachedSheet == nil else { return cancel() }
+            #if QA
+            if client?.exercise(self,panel) == true { return }
+            #endif
+            panel.beginSheetModal(for:window) { [weak self] response in
+                guard let self else { return }
+                self.selected(response == .OK ? self.panel.url : nil)
+            }
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds:2_000_000_000) } catch { return }
+                if !(await connected()) && !Task.isCancelled { return cancel() }
+            }
+        }
+    }
+
+    func selected(_ url: URL?) {
+        monitor?.cancel()
+        guard current, let url, Client.permitted(url) else { return cancel() }
+        Task {
+            guard await connected(), Client.permitted(url) else { return cancel() }
+            finish([url])
+        }
+    }
+
+    @objc func cancel() { finish(nil) }
+
+    private func finish(_ urls: [URL]?) {
+        guard let callback else { return }
+        self.callback = nil
+        monitor?.cancel()
+        NotificationCenter.default.removeObserver(self)
+        client?.picker = nil
+        if panel.sheetParent != nil && urls == nil { panel.cancel(nil) }
+        callback(urls)
+        #if QA
+        print("Picker callback", urls == nil ? "cancel" : "file")
+        client?.view.evaluateJavaScript("window.pickerCount=(window.pickerCount||0)+1")
+        #endif
+    }
+}
+#endif

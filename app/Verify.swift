@@ -27,10 +27,66 @@ extension Mac {
     }
 }
 extension Client {
+    func exercise(_ request:AttachmentPicker, _ panel:NSOpenPanel) -> Bool {
+        do { return try testSelection(request,panel) }
+        catch { request.cancel(); Mac.delegate.run("stop"); return true }
+    }
+
+    private func testSelection(_ request:AttachmentPicker, _ panel:NSOpenPanel) throws -> Bool {
+        func check(_ valid:Bool) throws {
+            if !valid { throw CocoaError(.fileReadUnknown) }
+        }
+        attempts += 1
+        let n = attempts
+        print("Attachment attempt",n)
+        try check(panel.canChooseFiles && !panel.canChooseDirectories && !panel.allowsMultipleSelection)
+        let folder = Mac.delegate.qaFolder!
+        if n == 1 {
+            for (ext,limit) in Client.attachmentLimits {
+                let sample = folder.appendingPathComponent("limit."+ext.uppercased())
+                try Data(count:limit).write(to:sample)
+                try check(Client.permitted(sample))
+                try Data(count:limit+1).write(to:sample)
+                try check(!Client.permitted(sample))
+            }
+            try check(!Client.permitted(folder))
+            try Data().write(to:folder.appendingPathComponent("limit.TXT"))
+            let link = folder.appendingPathComponent("link.txt")
+            try FileManager.default.createSymbolicLink(at:link,withDestinationURL:folder.appendingPathComponent("limit.TXT"))
+            try check(!Client.permitted(link))
+            let bad = folder.appendingPathComponent("blocked.html")
+            try Data().write(to:bad)
+            try check(!Client.permitted(bad))
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.6) {
+                guard panel.sheetParent != nil else { return }
+                panel.cancel(nil)
+            }
+            return false
+        }
+        let image = n == 3
+        let url = folder.appendingPathComponent(image ? "sample.png" : "sample.txt")
+        let png = Data(base64Encoded:"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")!
+        try (image ? png : Data("QA".utf8)).write(to:url)
+        if n == 4 {
+            view.evaluateJavaScript("offline()") { _,_ in request.selected(url) }
+        } else {
+            request.selected(url)
+        }
+        return true
+    }
+
     func verify() {
         print("Verifying draft")
         let mac = Mac.delegate
         let token = String(mac.login.stringValue.split(separator:" ").last!)
+        let clicks = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds:100_000_000)
+                if !Task.isCancelled {
+                    _ = try? await self.view.evaluateJavaScript("if(window.pickNext){window.pickNext=false;el('#attach').click()}")
+                }
+            }
+        }
         view.callAsyncJavaScript("""
         const wait = async check=>{
             for(let n=0;n<80;n++){if(check())return;await new Promise(done=>setTimeout(done,50))}
@@ -39,11 +95,30 @@ extension Client {
         el('#key').value=token
         el('#resume').click()
         await wait(()=>!busy && host)
-        for(const gate of ['EXPIRED','CANCELLED']){
-            for(const state of ['RUNNING','FAILED','UNKNOWN_EXTERNAL_STATE','REVIEW_PENDING','COMPLETED']){
-                if(displayPhase(state,gate)!==state) throw Error('stale gate')
+        const before=await api('conversations')
+        let posts=0
+        const original=window.fetch
+        window.fetch=(url,opts)=>{if(opts?.method==='POST')posts++;return original(url,opts)}
+        for(let n=1;n<=4;n++){
+            window.pickNext=true
+            await wait(()=>window.pickerCount===n)
+            if(n===2 || n===3){
+                await wait(()=>file.files.length===1 && !el('#remove').hidden)
+                const part=await attachment(file.files[0])
+                if(n===2 ? !part.suffix.endsWith('QA') : !part.image.startsWith('data:image/png;base64,')) throw Error('bytes')
+                el('#remove').click()
             }
-            if(displayPhase('REQUESTED',gate)!==gate) throw Error('missing gate')
+            if(file.files.length || !el('#remove').hidden) throw Error('unexpected file')
+        }
+        window.fetch=original
+        if(posts || !disconnected) throw Error('offline or automatic POST')
+        await connect()
+        if(JSON.stringify(before)!==JSON.stringify(await api('conversations')))throw Error('unexpected send')
+        for(const gate of ['', 'CONSUMED','WAITING','APPROVED','EXPIRED','CANCELLED']){
+            for(const state of ['REQUESTED','DRAFT','RUNNING','FAILED','UNKNOWN_EXTERNAL_STATE','TURN_ENDED','REVIEW_PENDING','COMPLETED']){
+                const expected=state==='REQUESTED' && gate && gate!=='CONSUMED'?gate:state
+                if(displayPhase(state,gate)!==expected) throw Error('stale gate')
+            }
         }
         download('answer.md','驗收')
         await wait(()=>window.exportOK)
@@ -60,7 +135,9 @@ extension Client {
         await wait(()=>!busy && el('#detail').textContent.includes(id))
         return [cid,id,el('#orders').childElementCount]
         """, arguments:["token":token], in:nil, in:.page) { result in
+            clicks.cancel()
             if case let .success(value) = result, let row=value as? [Any], row.count==3, row[2] as? Int == 1 {
+                print("Attachment cancel/text/image/remove/offline, 48 states, download bytes PASS")
                 print("Read back",row)
                 self.message = "PASS"
             } else { print("Web journey failed") }
