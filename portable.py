@@ -1,12 +1,14 @@
 """Transfer personal content into a fresh database without copying execution state."""
 from contextlib import closing
 import os
+import continuity
 from pathlib import Path
 import sqlite3
 import tempfile
 
 # Explicit columns and local schemas. Do not import SQL, triggers, credentials or jobs.
 TABLES = {
+    'conversations': continuity.SCHEMA,
     'turns': 'id TEXT PRIMARY KEY,topic TEXT,question TEXT,result TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP',
     'bindings': 'id TEXT PRIMARY KEY,digest TEXT',
     'media': 'id TEXT PRIMARY KEY,data TEXT',

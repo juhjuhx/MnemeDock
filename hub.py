@@ -1,5 +1,6 @@
 """MnemeDock. Personal loopback workspace, Python 3.11+."""
 import argparse
+import threading
 import hashlib
 import json
 import os
@@ -17,6 +18,7 @@ import capabilities as cap_mod
 import ledger as ledger_mod
 import policy
 import dispatch
+import continuity
 import portal
 import lab
 import workspace as studio
@@ -43,6 +45,7 @@ def ledger():
         dispatch.migrate(db)
         db.execute("CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, data TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS bindings(id TEXT PRIMARY KEY,digest TEXT)")
+        continuity.migrate(db)
         yield db
 
 
@@ -85,16 +88,56 @@ def validate(repo):
         raise ValueError
 
 
-def prepare(repo, sha, goal):
+def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False):
     validate(repo)
     if not re.fullmatch('[0-9a-f]{40}',sha) or not 0 < len(goal.strip()) <= 4000:
         raise ValueError
-    payload = pack(dict(repo=repo, base=sha, goal=goal.strip(),
-                        worker=os.getenv('DOCK_AGENT','opencode'), mode='local patch only', revision=1))
-    key = hashlib.sha256(payload.encode()).hexdigest()
+    item = dict(repo=repo, base=sha, goal=goal.strip(),
+                        worker=os.getenv('DOCK_AGENT','opencode'), mode='local patch only', revision=1)
+    if conversation is not None or operation is not None:
+        continuity.validate(operation)
+        continuity.validate(conversation)
+        item.update(conversation=conversation,operation=operation)
     with ledger() as db:
-        db.execute("INSERT OR IGNORE INTO jobs VALUES(?,?,'DRAFT',NULL)",(key,payload))
-        return dict(db.execute('SELECT * FROM jobs WHERE id=?',(key,)).fetchone())
+        db.execute('BEGIN IMMEDIATE')
+        if conversation is not None:
+            continuity.storage(db,conversation)
+            if reuse and not db.execute('SELECT 1 FROM job_links WHERE operation=?',(operation,)).fetchone():
+                # 新裝置沒有分頁快取。只在 UI 明確要求找回相同內容時查詢。
+                for row in db.execute("""SELECT j.*,l.operation FROM job_links l JOIN jobs j ON j.id=l.job
+                        WHERE l.conversation=? ORDER BY j.rowid DESC""",(conversation,)):
+                    if pack(dict(item,operation=row['operation']))==row['payload']:
+                        return dict(row)
+        return _insert_draft(db,item)
+
+
+def _insert_draft(db,item):
+    payload=pack(item)
+    key=hashlib.sha256(payload.encode()).hexdigest()
+    if 'conversation' in item:
+        values=(key,item['conversation'],item['operation'])
+        db.execute('INSERT OR IGNORE INTO job_links VALUES(?,?,?)',values)
+        if not db.execute('SELECT 1 FROM job_links WHERE job=? AND conversation=? AND operation=?',values).fetchone():
+            raise ValueError
+    db.execute("INSERT OR IGNORE INTO jobs VALUES(?,?,'DRAFT',NULL)",(key,payload))
+    return dict(db.execute('SELECT * FROM jobs WHERE id=?',(key,)).fetchone())
+
+
+def repeat_draft(conversation,source):
+    """每張完成單只能直接衍生一單。多端並發、丟失回應都取回同一單。"""
+    with ledger() as db:
+        db.execute('BEGIN IMMEDIATE')
+        continuity.storage(db,conversation)
+        row=db.execute("""SELECT payload FROM jobs JOIN job_links ON job=id
+            WHERE id=? AND conversation=? AND state IN ('REVIEW_PENDING','TURN_ENDED','COMPLETED')
+            AND receipt IS NOT NULL""",(source,conversation)).fetchone()
+        if not row or not dispatch.intact(db,source):
+            raise ValueError
+        item=json.loads(row[0])
+        if item.get('conversation')!=conversation or item['worker']!=os.getenv('DOCK_AGENT','opencode'):
+            raise ValueError
+        operation=snapshot(['repeat',conversation,source])[:32]
+        return _insert_draft(db,dict(item,operation=operation))
 
 
 def reserve(key, direct=False, expected="DRAFT"):
@@ -109,8 +152,10 @@ def request_work(key, withdraw=False):
     # The phone can only change queue priority. No browser operation executes a CLI.
     before,after=('REQUESTED','DRAFT') if withdraw else ('DRAFT','REQUESTED')
     with ledger() as db:
-        db.execute("UPDATE jobs SET state=? WHERE id=? AND state=? AND receipt IS NULL",
-                   (after,key,before))
+        changed=db.execute("UPDATE jobs SET state=? WHERE id=? AND state=? AND receipt IS NULL",
+                   (after,key,before)).rowcount
+        if changed:
+            dispatch.record(db,key,"WITHDRAWN" if withdraw else after)
         if withdraw:
             dispatch.stop(db,key)
         row=db.execute("SELECT state FROM jobs WHERE id=?",(key,)).fetchone()
@@ -175,7 +220,9 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
         if not direct or row[1]!='REQUESTED':
             raise ValueError('Phone approval requires requested direct work')
         spec=dict(branch=branch,argv=command(model,'')[:-1],repo=job['repo'],base=job['base'],
-                  id=key,goal=job['goal'],share_patch=share_patch,timeout=1800)
+                  id=key,goal=job['goal'],share_patch=share_patch,timeout=1800,
+                  worker=job['worker'],budget='1800 秒上限，金額未回報，須由主機核准',
+                  scope='工單及工作區內容依已批准的執行器與模型路由處理')
         if not dispatch.wait(ledger,key,spec,lambda: workspace(job)==branch):
             print('Cancelled or expired')
             return
@@ -344,7 +391,7 @@ def gateway_id():
 
 
 def ask(topic, token, question, grant_id=None, selected=None, emit=None,
-        mode='chat',image=None):
+        mode='chat',image=None,retry_of=None):
     if mode not in ('chat','research','generate') or (image and mode!='chat'):
         raise ValueError
     if image:
@@ -375,6 +422,14 @@ def ask(topic, token, question, grant_id=None, selected=None, emit=None,
             return {'status':'BUSY'}
         rows = db.execute("""SELECT question,result FROM turns WHERE topic=? AND result IS NOT NULL
                              ORDER BY rowid DESC LIMIT 40""",(topic,)).fetchall()
+        if retry_of is not None:
+            old=db.execute('SELECT topic,question,result FROM turns WHERE id=?',(retry_of,)).fetchone()
+            if not old or tuple(old[:2])!=(topic,question) or mode!='chat' or image:
+                raise ValueError
+            if old[2] and json.loads(old[2]).get('status')!='UNKNOWN':
+                raise ValueError
+            if not db.execute('INSERT OR IGNORE INTO retries VALUES(?,?)',(retry_of,token)).rowcount:
+                return {'status':'ALREADY_RETRIED'}
         db.execute('INSERT INTO bindings VALUES(?,?)',(token,binding))
         db.execute("INSERT INTO turns(id,topic,question) VALUES(?,?,?)",(token,topic,question))
     messages = []
@@ -567,16 +622,29 @@ class UI(BaseHTTPRequestHandler):
         self.wfile.write(data.encode())
 
     def do_GET(self):
+        if self.path=='/mneme-version' and hasattr(self.server,'banner'):
+            return self.send(self.server.banner,'text/plain')
         if self.path in ('/dock.svg','/app.webmanifest'):
             kind='image/svg+xml' if self.path.endswith('svg') else 'application/manifest+json'
             return self.send(Path(__file__).with_name(self.path[1:]).read_text(encoding='utf8'),kind)
+        if self.path.startswith('/app/') and os.getenv('DOCK_APP') == '1':
+            banner = getattr(self.server, 'banner', '').split()
+            if len(banner) != 3 or self.path != '/app/' + banner[2]:
+                return self.send('<p>主機身分不符或已重啟。請重新核對識別碼。</p>'
+                                 '<a href="/disconnect">回到配對</a>', 'text/html')
+            page = Path(__file__).with_name('index.html').read_text(encoding='utf8')
+            header = (f'<div style="padding:5px;text-align:center">Hub {banner[1][:12]}'
+                      ' · 已連線 · 隔離模式，模型與執行器停用　'
+                      '<a href="/disconnect">斷線</a></div>')
+            return self.send(page.replace('<p id="tip">', header + '<p id="tip">'), 'text/html')
         if self.path != '/':
             return self.send_error(404)
         self.send(Path(__file__).with_name('index.html').read_text(encoding='utf8'),'text/html')
 
     def do_POST(self):
-        if (self.path != '/api' or self.headers.get('Host') != '127.0.0.1:8435'
-            or self.headers.get('Origin') != 'http://127.0.0.1:8435'
+        authority=getattr(self.server,'authority','127.0.0.1:8435')
+        if (self.path != '/api' or self.headers.get('Host') != authority
+            or self.headers.get('Origin') != 'http://'+authority
             or not secrets.compare_digest(self.headers.get('Authorization','').encode(),self.server.key)):
             return self.send_error(403)
         try:
@@ -585,6 +653,40 @@ class UI(BaseHTTPRequestHandler):
                 raise ValueError
             obj=json.loads(self.rfile.read(size))
             op=obj['op']
+            if obj.get('host'):
+                with ledger() as db:
+                    if obj['host']!=db.execute('SELECT host FROM identity').fetchone()[0]:
+                        return self.send_error(403)
+            cid=obj.get('conversation')
+            readonly=os.getenv('DOCK_READ_ONLY')=='yes'
+            if readonly and (op not in ('identity','turn','history','topics','jobs','inspect','models','routes','media','conversations','studio','dashboard','project','intent','capabilities','events','artifact') or (op=='studio' and 'body' in obj)):
+                return self.send(pack(dict(status='READ_ONLY')))
+            if op in ('stream','ask','studio') and cid is not None:
+                with ledger() as db:
+                    obj['topic']=continuity.storage(db,cid)
+            if op=='stream' and obj.get('retry_of') is not None and obj.get('confirmed') is not True:
+                raise ValueError
+            if op=='identity':
+                with ledger() as db:
+                    host=db.execute('SELECT host FROM identity').fetchone()[0]
+                return self.send(pack(dict(host=host,readonly=readonly,projects=portal.projects())))
+            if op=='turn':
+                with ledger() as db:
+                    row=db.execute('SELECT id,question,result FROM turns WHERE id=? AND topic=?',
+                                   (obj['id'],continuity.storage(db,cid))).fetchone()
+                return self.send(pack(dict(id=row[0],question=row[1],reply=json.loads(row[2]) if row[2]
+                                           else dict(status='UNKNOWN')) if row else dict(status='MISSING')))
+            if op=='intent':
+                return self.send(pack(portal.intent(obj['question'])))
+            if op in ('conversations','create') or (op in ('history','jobs') and 'conversation' in obj):
+                with ledger() as db:
+                    if op=='create':
+                        result=dict(id=continuity.create(db,obj['name'],cid))
+                    elif op=='conversations':
+                        result=continuity.directory(db)
+                    else:
+                        result=continuity.page(db,op,cid,obj.get('before'))
+                return self.send(pack(result))
             if op=='stream' and (obj.get('mode','chat')!='chat' or obj.get('image')) and obj.get('confirmed') is not True:
                 raise ValueError
             if op=='stream':
@@ -599,7 +701,7 @@ class UI(BaseHTTPRequestHandler):
                     except OSError:
                         pass
                 try:
-                    result=ask(obj['topic'],obj['id'],obj['question'],selected=obj.get('model'),mode=obj.get('mode','chat'),image=obj.get('image'),
+                    result=ask(obj['topic'],obj['id'],obj['question'],selected=obj.get('model'),mode=obj.get('mode','chat'),image=obj.get('image'),retry_of=obj.get('retry_of'),
                                emit=emit if os.getenv('DOCK_STREAM','1')=='1' else None)
                 except Exception:
                     result={'status':'ERROR'}
@@ -623,7 +725,7 @@ class UI(BaseHTTPRequestHandler):
                     result={'data':row[0]} if row else {'status':'UNKNOWN'}
             elif op=='inspect':
                 with ledger() as db:
-                    result=dispatch.inspect(db,obj['job_id'])
+                    result=dispatch.inspect(db,obj['job_id'],obj.get('after_seq',0))
             elif op=='decide':
                 with ledger() as db:
                     result=dict(status=dispatch.decide(db,obj['job_id'],obj['ticket'],obj['code']))
@@ -658,8 +760,10 @@ class UI(BaseHTTPRequestHandler):
                     result=[r[0] for r in db.execute('SELECT topic FROM turns GROUP BY topic ORDER BY max(rowid) DESC LIMIT 100')]
             elif op=='memory':
                 result=recall(obj['q'])
+            elif op=='repeat_draft':
+                result=repeat_draft(cid,obj['job_id'])
             elif op=='draft':
-                result=prepare(obj['repo'],obj['sha'],obj['goal'])
+                result=prepare(obj['repo'],obj['sha'],obj['goal'],cid,obj.get('operation'),reuse=obj.get('reuse') is True)
             elif op=='chat':
                 result=chat(obj['messages'])
             elif op=='preview':
@@ -682,17 +786,51 @@ class UI(BaseHTTPRequestHandler):
         self.send(pack(result))
 
 
-def serve(browser=False):
-    server=ThreadingHTTPServer(('127.0.0.1',8435),UI)
-    with ledger() as db:
-        dispatch.invalidate_pending(db)
-    key=secrets.token_urlsafe(24)
-    server.key=key.encode()
-    print('http://127.0.0.1:8435/  Login:',key,flush=True)
-    if browser:
-        import webbrowser
-        webbrowser.open('http://127.0.0.1:8435/')
-    server.serve_forever()
+class LocalHub(ThreadingHTTPServer):
+    def service_actions(self):
+        if self.stop_file.exists():
+            # shutdown 必須從 serve_forever 之外呼叫。
+            self.stop_file.unlink()
+            threading.Thread(target=self.shutdown,daemon=True).start()
+
+
+def serve(browser=False, revision=None):
+    from launch import build_id,port_number
+    home=Path(os.getenv('DOCK_HOME','~/.mneme-dock')).expanduser().resolve()
+    home.mkdir(mode=0o700,parents=True,exist_ok=True)
+    marker=home/'.hub-instance'
+    with LocalHub(('127.0.0.1',port_number()),UI) as server, (home/'.hub-lock').open('a') as lock:
+        if os.name=='posix':
+            import fcntl
+            try:
+                fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise SystemExit('同一資料目錄已有 Hub，未開啟第二份。')
+        server.authority='127.0.0.1:'+str(server.server_port)
+        instance=secrets.token_hex(16)
+        version=revision or build_id()
+        server.banner=f'MnemeDock/1 {version} {instance}'
+        server.stop_file=home/('.stop-'+instance)
+        with ledger() as db:
+            dispatch.invalidate_pending(db)
+        key=secrets.token_urlsafe(24)
+        server.key=key.encode()
+        tmp=home/('.start-'+instance)
+        try:
+            tmp.write_text(server.banner)
+            tmp.replace(marker)
+            print('http://'+server.authority+'/  Login:',key,flush=True)
+            if browser:
+                print('MnemeDock',version,'· 停止請用同版 --stop 或在這個視窗按 Ctrl+C。',flush=True)
+                import webbrowser
+                webbrowser.open('http://'+server.authority+'/')
+            server.serve_forever(poll_interval=.1)
+        finally:
+            server.server_close()
+            tmp.unlink(missing_ok=True)
+            server.stop_file.unlink(missing_ok=True)
+            if marker.is_file() and marker.read_text()==server.banner:
+                marker.unlink()
 
 
 if __name__=='__main__':

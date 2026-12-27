@@ -57,17 +57,26 @@ class Portal(unittest.TestCase):
         bin=h/'bin'
         bin.mkdir()
         (bin/'bash').symlink_to(shutil.which('bash'))
-        for name,body in [('ssh','echo "$@" >> "$HOME/calls"'),('termux-open-url','echo "$1" > "$HOME/url"')]:
+        client=h/'Connect.command'
+        shutil.copyfile('Connect.command',client)
+        (h/'REVISION').write_text('a'*40)
+        for name,body in [('curl','echo MnemeDock/1 '+'a'*40+' test'),('ssh','echo "$@" >> "$HOME/calls"'),('termux-open-url','echo "$1" > "$HOME/url"')]:
             tool=bin/name
             tool.write_text('#!/bin/sh\n'+body+'\n')
             tool.chmod(0o700)
         env=dict(os.environ,HOME=str(h),PREFIX=str(h),PATH=str(bin)+':'+os.environ['PATH'])
         def call(*cmd,data=''):
             return subprocess.run(cmd,env=env,input=data,text=True,timeout=10,capture_output=True)
-        self.assertEqual(call('bash','Connect.command','--install',data='me@mac\n').returncode,0)
+        self.assertEqual(call('bash',str(client),'--install',data='me@mac\n').returncode,0)
         self.assertEqual((h/'url').read_text().strip(),'http://127.0.0.1:8435/')
         self.assertIn('127.0.0.1:8435:127.0.0.1:8435',(h/'calls').read_text())
         self.assertEqual(call('mneme').returncode,0)
         self.assertNotEqual(call('mneme','--setup',data='bad value\n').returncode,0)
         self.assertEqual(call('mneme','a770',data='me@desk\n').returncode,0)
         self.assertIn('me@desk',(h/'calls').read_text())
+        (h/'url').unlink()
+        (bin/'curl').write_text('#!/bin/sh\necho other\n')
+        self.assertNotEqual(call('mneme').returncode,0)
+        self.assertFalse((h/'url').exists())
+        self.assertEqual(call('mneme','--stop').returncode,0)
+        self.assertIn('-O exit',(h/'calls').read_text())

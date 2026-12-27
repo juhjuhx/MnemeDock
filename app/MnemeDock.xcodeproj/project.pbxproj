@@ -1,0 +1,28 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ objectVersion = 56;
+ objects = {
+ A1 = {isa = PBXProject; buildConfigurationList = B1; compatibilityVersion = "Xcode 14.0"; mainGroup = A2; targets = (A3,); };
+ A2 = {isa = PBXGroup; children = (C1,C2,C3,C4,C5,C6,); sourceTree = "<group>"; };
+ A3 = {isa = PBXNativeTarget; buildConfigurationList = B2; buildPhases = (D1,D2,); buildRules = (); dependencies = (); name = MnemeDock; productReference = C5; productType = "com.apple.product-type.application"; };
+ B1 = {isa = XCConfigurationList; buildConfigurations = (E1,); defaultConfigurationName = Release; };
+ B2 = {isa = XCConfigurationList; buildConfigurations = (E2,); defaultConfigurationName = Release; };
+ E1 = {isa = XCBuildConfiguration; name = Release; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; }; };
+ E2 = {isa = XCBuildConfiguration; name = Release; buildSettings = { GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; PRODUCT_NAME = MnemeDock; MARKETING_VERSION = 0.1.0; CURRENT_PROJECT_VERSION = 1; PRODUCT_BUNDLE_IDENTIFIER = io.github.juhjuhx.mnemedock.internalqa; TARGETED_DEVICE_FAMILY = "1,2"; }; };
+ C1 = {isa = PBXFileReference; path = Client.swift; sourceTree = "<group>"; lastKnownFileType = sourcecode.swift; };
+ C2 = {isa = PBXFileReference; path = iOS.swift; sourceTree = "<group>"; lastKnownFileType = sourcecode.swift; };
+ C3 = {isa = PBXFileReference; path = connect.html; sourceTree = "<group>"; lastKnownFileType = text.html; };
+ C4 = {isa = PBXFileReference; path = ../LICENSE; sourceTree = "<group>"; lastKnownFileType = text; };
+ C5 = {isa = PBXFileReference; path = MnemeDock.app; sourceTree = BUILT_PRODUCTS_DIR; explicitFileType = wrapper.application; };
+ C6 = {isa = PBXFileReference; path = dock.png; sourceTree = "<group>"; lastKnownFileType = image.png; };
+ D1 = {isa = PBXSourcesBuildPhase; files = (F1,F2,); };
+ D2 = {isa = PBXResourcesBuildPhase; files = (F3,F4,F5,); };
+ F1 = {isa = PBXBuildFile; fileRef = C1; };
+ F2 = {isa = PBXBuildFile; fileRef = C2; };
+ F3 = {isa = PBXBuildFile; fileRef = C3; };
+ F4 = {isa = PBXBuildFile; fileRef = C4; };
+ F5 = {isa = PBXBuildFile; fileRef = C6; };
+ };
+ rootObject = A1;
+}

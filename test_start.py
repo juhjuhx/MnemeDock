@@ -17,7 +17,7 @@ class Start(unittest.TestCase):
         self.key=hub.prepare('a/b','a'*40,'docs')['id']
 
     def test_first_start_then_restart(self):
-        with patch('sys.argv',['launch.py']), patch('builtins.input',return_value='') as ask,patch('hub.serve') as serve:
+        with patch('launch.probe',return_value=('offline',None,None)),patch('sys.argv',['launch.py']), patch('builtins.input',return_value='') as ask,patch('hub.serve') as serve:
             launch.main()
             ask.reset_mock()
             launch.main()
