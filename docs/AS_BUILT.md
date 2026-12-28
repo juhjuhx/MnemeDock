@@ -51,7 +51,7 @@
 - 標準庫測試（unittest），無 pytest
 - port 3425：Magpie 閘道（PID 634，v0.1.6922，可用）
 - port 8435：MnemeDock 主機（未啟動，測試時可用）
-- `opencode`：`/Users/huang/.opencode/bin/opencode` v2.6.6
+- `opencode`：`~/.opencode/bin/opencode` v2.6.6
 - `gh`：`/opt/homebrew/bin/gh`，已登入 juhjuhx（read-only）
 - Docker：未安裝 compose，不可用
 
