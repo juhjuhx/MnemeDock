@@ -199,9 +199,41 @@ def report(kind,query):
         raise ValueError('只接受短公開查詢，不得含敏感資訊')
     query=query.strip()
     if kind=='research':
-        result=_search(query)
+        result=encyclopedia(query[5:]) if query.startswith('wiki:') else _search(query)
     elif kind=='review' and (match:=PR.fullmatch(query)):
         result=_review(match)
     else:
         raise ValueError('請提供公開 GitHub PR 完整網址或研究關鍵字')
     return result+'\n\n取證日 '+str(datetime.date.today())
+
+
+def encyclopedia(query):
+    """Fixed-origin search, no links followed and no private proxy credentials."""
+    import http.client
+    if not query.strip():
+        raise ValueError('空白查詢')
+    params=dict(action='query',generator='search',gsrsearch=query,gsrlimit=4,
+                prop='extracts|info|revisions',exintro=1,explaintext=1,exchars=500,
+                rvprop='timestamp',format='json')
+    import ssl, sys
+    context=ssl.create_default_context(cafile='/etc/ssl/cert.pem' if sys.platform=='darwin' else None)
+    conn=http.client.HTTPSConnection('en.wikipedia.org',timeout=15,context=context)
+    try:
+        conn.request('GET','/w/api.php?'+urlencode(params),
+                     headers={'User-Agent':'MnemeDock/0.2 (https://github.com/juhjuhx/MnemeDock)'})
+        response=conn.getresponse()
+        if response.status!=200:
+            raise RuntimeError('搜尋失敗')
+        pages=json.loads(response.read(500000))['query']['pages']
+    finally:
+        conn.close()
+    rows=[]
+    for page in sorted(pages.values(),key=lambda p:p['index']):
+        if not page.get('extract'):
+            continue
+        url='https://en.wikipedia.org/w/index.php?oldid='+str(int(page['lastrevid']))
+        rows.append(f"[{_label(page['title'])}]({url}) · 修訂版 {page['lastrevid']} · "
+                    +page['revisions'][0]['timestamp'][:10]+'\n\n'+_label(page['extract'],500))
+    if not rows:
+        raise RuntimeError('沒有可核實的內文')
+    return '# 百科研究\n\n'+'\n\n'.join(rows)+'\n\n## 結論與限制\n\n依搜尋相關性排序，先核對第一筆的定義。各頁來自同一百科，修訂日不代表產品發布日，版本衝突請另查上游發行頁。'

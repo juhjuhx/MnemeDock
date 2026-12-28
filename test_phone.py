@@ -77,3 +77,16 @@ class PhoneTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             statuses = list(pool.map(lambda _:self.post('/pair',code,{})[0],range(2)))
         self.assertEqual(sorted(statuses),[200,403])
+
+    def test_scope_upgrade(self):
+        token=self.post('/pair',self.state.invite().split(':')[-1],{})[1]['device']
+        row=dict(id='e'*32,title='test',kind='plan',body='content',submit=True)
+        self.assertEqual(self.post('/capture',token,dict(row,op='run',confirmed=True))[0],200)
+        self.assertEqual(self.calls,[dict(row,op='capture')])
+        self.assertEqual(self.post('/read',token,dict(op='run'))[0],403)
+        self.assertEqual(self.post('/read',token,dict(op='inbox'))[0],200)
+        file=self.root/'device'
+        file.write_text(file.read_text().split(':')[1])
+        self.assertEqual(self.post('/capture',token,row)[0],403)
+        self.assertEqual(self.post('/read',token,dict(op='inbox'))[0],403)
+        self.assertEqual(self.post('/read',token,dict(op='topics'))[0],200)

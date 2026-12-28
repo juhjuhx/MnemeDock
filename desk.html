@@ -21,7 +21,7 @@
  const $=id=>document.getElementById(id), dlg=$('inboxDesk'), rows=$('qrRows'), msg=$('qrStatus')
  let active=false, page=0, epoch=0
  const hostMode=typeof authenticated!=='undefined'
- const kinds={note:'想法筆記',plan:'整理計畫',writing:'文件草稿',task:'本機待辦清單',research:'搜尋開源專案',review:'審查公開 PR'}
+ const kinds={note:'想法筆記',plan:'整理計畫',writing:'文件草稿',task:'本機待辦清單',research:'搜尋 GitHub 或 wiki:關鍵字',review:'審查公開 PR'}
  const open=document.createElement('button')
  open.textContent='收件匣'
  open.id='openInbox'
@@ -62,7 +62,7 @@
    if(version>1)btn('讀取上一版',()=>request({action:'get',id,version:version-1},detail))
    const retry=['UNKNOWN','FAILED'].includes(status)
    if(hostMode && (retry || ['PENDING','DRAFT'].includes(status))){
-     const scope=['research','review'].includes(kind)?'查詢內容將送至 GitHub，僅取公開資料':kind==='task'?'在本機整理文字，不派工':'標題與全文將經 Magpie 送至 openrouter/nvidia/nemotron-3.5-super-vl:free，最多 1800 輸出 token，計入供應商用量'
+     const scope=['research','review'].includes(kind)?kind==='research'&&body.trim().startsWith('wiki:')?'查詢將送往英文維基百科':'查詢內容將送至 GitHub，僅取公開資料':kind==='task'?'在本機整理文字，不派工':'標題與全文將經 Magpie 送至 openrouter/nvidia/nemotron-3.5-super-vl:free，最多 1800 輸出 token，計入供應商用量'
      add('p',scope)
      btn(retry?'確認另一次嘗試':'批准並執行一次',()=>{
        if(confirm((retry?'前次結果不確定，可能已使用額度。仍要再執行一次？':'確認執行？')+' '+scope))

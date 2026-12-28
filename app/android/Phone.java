@@ -329,7 +329,7 @@ public final class Phone extends Activity {
                     scanning=false;
                     offline=qr==null && e instanceof IOException && !(e instanceof SSLException);
                     screen(e instanceof SecurityException?"請重新掃碼":"無法連線");
-                    if(e instanceof SSLException)text("Mac 憑證已更換或無法驗證。核對 Mac 後請重新掃碼。",17);
+                    if(e instanceof SSLException)text("私人通道已中斷、授權已撤銷或憑證無法驗證。先檢查 Mac 與連線，憑證更換後請重新掃碼。",17);
                     else if(e instanceof SecurityException)text(qr!=null?"配對碼已使用或超過 60 秒，請在 Mac 取得新碼。":"手機授權已撤銷或失效。",17);
                     else text("請確認 Mac 已登入和私人通道在線。",17);
                     if(prefs.contains("pending"))text("已保留待確認項目，不會自動重送。",15);

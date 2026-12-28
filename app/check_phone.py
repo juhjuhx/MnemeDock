@@ -75,7 +75,7 @@ def exercise(args,work,env):
                 if emu.poll() is not None: raise RuntimeError((work/"emulator.log").read_text()[-600:])
                 try: return adb('shell','getprop','sys.boot_completed').strip()==b'1'
                 except subprocess.CalledProcessError: return False
-            wait(boot)
+            wait(boot,55)
             print('AVD booted',flush=True)
             adb('shell','input','keyevent','82')
             adb('reverse','tcp:19436','tcp:19436')
@@ -137,7 +137,7 @@ def exercise(args,work,env):
             wait(lambda: not (work/'phone/device').exists(),12)
             find('重新整理',True)
             time.sleep(1)
-            find('手機授權已撤銷')
+            find('無法連線')  # Revocation stops this Mac's adapter entirely.
             print('Mac revocation PASS',flush=True)
             adb('uninstall',package)
         finally:
