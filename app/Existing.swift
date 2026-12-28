@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import CryptoKit
+import Security
 import WebKit
 
 // Legacy Hub requests are bound to a specific accepted socket by local_host.py.
@@ -14,7 +15,7 @@ struct ExistingHost {
     var transport:String { identity.command+"\n"+identity.cwd+"\n"+identity.started }
     let version:String
     let html:String
-    enum Failure:Error { case listener, unsupported, ssh }
+    enum Failure:Error { case listener, unsupported, ssh, profile, pending, startup, vault, legacy }
     #if EXISTING_TEST
     static let port = Int(ProcessInfo.processInfo.environment["TEST_PORT"]!)!
     #else
@@ -61,7 +62,14 @@ struct ExistingHost {
                 data = output.fileHandleForReading.readDataToEndOfFile()
             }
             process.waitUntilExit()
-            if process.terminationStatus==12 { throw Failure.ssh }
+            switch process.terminationStatus {
+            case 12: throw Failure.ssh
+            case 14: throw Failure.profile
+            case 15: throw Failure.unsupported
+            case 16: throw Failure.pending
+            case 17: throw Failure.startup
+            default: break
+            }
             guard process.terminationStatus==0 else { throw Failure.listener }
             return data
         }.value
@@ -155,8 +163,10 @@ struct ExistingHost {
 
 @MainActor final class LocalAPI:NSObject, WKURLSchemeHandler {
     let phone=Phone()
+    var session:String?
     var identity:ExistingHost.Identity? {
         didSet {
+            session=nil
             phone.stop()
             for task in pending.values { task.cancel() }
             pending.removeAll()
@@ -185,8 +195,12 @@ struct ExistingHost {
                     try response.accept(Data("200 text/plain\nok".utf8))
                 } else {
                     guard url.absoluteString=="mneme://local/api", request.httpMethod=="POST",
-                          let raw=request.httpBody, let args=try JSONSerialization.jsonObject(with:raw) as? [String],
+                          let raw=request.httpBody, var args=try JSONSerialization.jsonObject(with:raw) as? [String],
                           args.count==2 else { throw ExistingHost.Failure.unsupported }
+                    #if !QA
+                    guard let session, args[0]=="native-session" else { throw ExistingHost.Failure.listener }
+                    args[0]=session
+                    #endif
                     struct Packet:Encodable { let identity:ExistingHost.Identity; let request:[String] }
                     let input = try JSONEncoder().encode(Packet(identity:identity, request:args))
                     _ = try await ExistingHost.exchange(input) { chunk in
@@ -216,11 +230,12 @@ struct ExistingHost {
 }
 
 extension Client {
-    func openExisting(_ host:ExistingHost) {
+    func openExisting(_ host:ExistingHost, session:String? = nil) {
         picker?.cancel()
         lifetime?.cancel()
         view.window?.title = "MnemeDock · 既有 Hub 8435 · "+host.version
         gateway.identity = host.identity
+        gateway.session = session
         existing = host
         paired = ExistingHost.root
         allowVerifiedLoad = true
@@ -228,6 +243,7 @@ extension Client {
         lifetime = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(nanoseconds:2_000_000_000) } catch { return }
+                if Task.isCancelled { return }
                 if kill(host.pid,0) != 0 {
                     Mac.delegate.status.stringValue = "原主機已離線"
                     self?.home("原連線已結束，請重新核對主機")
@@ -238,37 +254,116 @@ extension Client {
     }
 }
 
+// The current Hub issues a new bearer at each boot. Never reuse it for another listener.
+@MainActor final class HostSupervisor {
+    struct Session:Codable {
+        let identity:ExistingHost.Identity
+        let key:String
+    }
+    private let item:[String:Any] = [
+        kSecClass as String:kSecClassGenericPassword,
+        kSecAttrService as String:"io.github.juhjuhx.mnemedock.local",
+        kSecAttrAccount as String:"current-hub"
+    ]
+    func save(_ session:Session) throws {
+        let value=[kSecValueData as String:try JSONEncoder().encode(session)]
+        let status=SecItemUpdate(item as CFDictionary,value as CFDictionary)
+        if status==errSecItemNotFound {
+            guard SecItemAdd(item.merging(value){_,new in new} as CFDictionary,nil)==errSecSuccess else {
+                throw ExistingHost.Failure.vault
+            }
+        } else if status != errSecSuccess { throw ExistingHost.Failure.vault }
+    }
+    func connect() async throws -> (ExistingHost,String) {
+        let reply=try await ExistingHost.exchange(Data(#"{"supervise":true}"#.utf8))
+        let array=try JSONDecoder().decode(Response.self,from:reply)
+        let id=array.identity
+        let key:String
+        if let fresh=array.key {
+            key=fresh
+            try save(Session(identity:id,key:key))
+        } else {
+            var query=item, result:CFTypeRef?
+            query[kSecReturnData as String]=true
+            let status=SecItemCopyMatching(query as CFDictionary,&result)
+            if status==errSecItemNotFound { throw ExistingHost.Failure.legacy }
+            guard status==errSecSuccess, let data=result as? Data else { throw ExistingHost.Failure.vault }
+            let saved=try JSONDecoder().decode(Session.self,from:data)
+            guard saved.identity==id else { throw ExistingHost.Failure.legacy }
+            key=saved.key
+        }
+        let host=try await ExistingHost.probe()
+        guard host.identity==id else { throw ExistingHost.Failure.listener }
+        return (host,key)
+    }
+    struct Response:Decodable {
+        let identity:ExistingHost.Identity
+        let key:String?
+        init(from decoder:Decoder) throws {
+            var data=try decoder.unkeyedContainer()
+            identity=try data.decode(ExistingHost.Identity.self)
+            key=try data.decodeIfPresent(String.self)
+        }
+    }
+}
+
 extension Mac {
     func chooseExisting() {
-        guard !busy, client.paired.isEmpty, window.attachedSheet == nil else {
-            status.stringValue = "請先斷線，再核對主機"
+        guard !busy, window.attachedSheet==nil else { return }
+        if client.existing != nil {
+            window.makeKeyAndOrderFront(nil)
             return
         }
-        busy = true
-        login.stringValue = ""
-        status.stringValue = "核對 127.0.0.1:8435 · 不讀取對話"
+        busy=true
+        login.stringValue=""
+        client.home()
+        status.stringValue="正在連回工作台…"
         Task {
-            defer { busy = false }
+            defer { busy=false }
             do {
-                let host = try await ExistingHost.probe()
-                guard client.paired.isEmpty, window.isVisible else { return }
-                let alert = NSAlert()
-                alert.messageText = "核准既有 Hub · \(host.version)"
-                alert.informativeText = "127.0.0.1:8435 · \(host.transport) · PID \(host.pid)\n請確認這是你使用的部署目錄。已比對本機路徑、啟動參數、原始碼、首頁及未登入 API。舊版無簽章握手，拒絕 SSH。\n將使用原主機的資料與模型權限。App 不會啟停它。"
-                alert.addButton(withTitle:"取消")
-                alert.addButton(withTitle:"使用既有 Hub")
-                guard await alert.beginSheetModal(for:window) == .alertSecondButtonReturn else {
-                    status.stringValue = "未核准，沒有連線"; return
-                }
-                let fresh = try await ExistingHost.probe()
-                guard client.paired.isEmpty, fresh.identity == host.identity,
-                      fresh.version == host.version else { throw ExistingHost.Failure.listener }
-                client.openExisting(fresh)
-                status.stringValue = "既有 Hub · \(host.version) · 8435 · 僅用戶端，請核對頁內登入狀態"
-            } catch ExistingHost.Failure.ssh {
-                status.stringValue = "SSH forwarding detected; remote host identity NOT VERIFIED · 拒絕登入"
+                let (host,key)=try await supervisor.connect()
+                guard window.isVisible else { return }
+                client.openExisting(host,session:key)
+                status.stringValue="正在讀取原主機…"
             } catch {
-                status.stringValue = "拒絕連線 · 請核對本機 8435、單一監聽程序與 R7/R8 版本"
+                let reason:String
+                switch error {
+                case ExistingHost.Failure.profile: reason="找不到可用的本機主機設定或帳本，請檢查桌面存取權。"
+                case ExistingHost.Failure.ssh: reason="此連線由遠端轉送，無法驗證本機主機。"
+                case ExistingHost.Failure.unsupported: reason="部署檔無法讀取或版本不符。請確認桌面權限和原部署。"
+                case ExistingHost.Failure.pending: reason="尚有使用中或待批准的工作，已保留現場。"
+                case ExistingHost.Failure.startup: reason="原主機未完成啟動，請稍後重試。"
+                case ExistingHost.Failure.vault: reason="請允許 MnemeDock 使用登入鑰匙圈後重試。"
+                case ExistingHost.Failure.legacy: reason="此主機由舊入口獨立啟動。請先完成原工作，關閉舊主機再按開啟。"
+                default: reason="無法確認本機主機的來源或連接埠，已停止登入。"
+                }
+                UserDefaults.standard.set(reason,forKey:"LastConnection")
+                status.stringValue=reason
+                window.title="MnemeDock · 連線未完成"
+            }
+        }
+    }
+    func loadWorkspace() {
+        guard let current=client.existing else { return }
+        client.view.callAsyncJavaScript("""
+        const input=document.getElementById('key')
+        input.hidden=true
+        input.value='native-session'
+        await resume()
+        return authenticated
+        """,arguments:[:],in:nil,in:.page) { result in
+            guard self.client.existing?.identity==current.identity else { return }
+            if case .success(let value)=result, value as? Bool==true {
+                self.status.stringValue="已連線 · "+current.version
+                self.window.title="MnemeDock · 工作台已就緒"
+                UserDefaults.standard.set("ready-"+current.identity.revision,forKey:"LastConnection")
+                UserDefaults.standard.set(Date(),forKey:"LastReadback")
+                self.openButton.isHidden=true
+                self.client.view.isHidden=false
+            } else {
+                UserDefaults.standard.set("readback-failed",forKey:"LastConnection")
+                self.client.home()
+                self.status.stringValue="未能讀回原工作台，請按開啟重試。"
             }
         }
     }

@@ -1,6 +1,6 @@
 # MnemeDock｜同一張工單，從桌面走到手機
 
-QR 2 內測 · [驗收與回退](docs/QR2_ACCEPTANCE.md) · [收件匣操作](docs/WORKFLOW_E2E.md) · [權限](docs/SECURITY.md) · [限制](docs/KNOWN_ISSUES.md) · [研究](docs/RESEARCH.md)
+QR 3 內測 · [驗收與回退](docs/QR2_ACCEPTANCE.md) · [收件匣操作](docs/WORKFLOW_E2E.md) · [權限](docs/SECURITY.md) · [限制](docs/KNOWN_ISSUES.md) · [研究](docs/RESEARCH.md)
 
 [English](#english) · [简体中文](docs/start/zh-Hans.md) · [日本語](docs/start/ja.md) · [五平台 App 建置計畫](docs/PTC-APP-01.md) · [實機工單 #4](https://github.com/juhjuhx/MnemeDock/issues/4)
 
@@ -12,20 +12,20 @@ QR 2 內測 · [驗收與回退](docs/QR2_ACCEPTANCE.md) · [收件匣操作](do
 
 [下載預發行測試包](https://github.com/juhjuhx/MnemeDock/releases) · [第一次設定和撤銷](docs/手機掃碼.md)
 
-先設定私人通道。Mac 登入既有 Hub 後按「配對手機」，Android 在 App 內掃一次。下次點 Widget 可重新開啟隧道和 App。不需要輸入 PID。QR 2 手機能保存草稿及送交主機批准，不會自動派工或呼叫模型。
+先設定私人通道。Mac 登入既有 Hub 後按「配對手機」，Android 在 App 內掃一次。下次點 Widget 可重新開啟隧道和 App。不需要輸入 PID。QR 3 手機能保存草稿及送交主機批准，不會自動派工或呼叫模型。
 
 ### Mac 連回原主機
 
 [下載、建置與實機試用](docs/LOCAL-TRIAL.md) · [建置核驗](BUILD_REPORT.md) · [裝置紀錄](DEVICE_TEST_REPORT.md) · [發行限制](RELEASE_CHECKLIST.md)
 
-Mac P0.2 的「連線既有 Hub」只支援[指定的同機部署](docs/LOCAL-TRIAL.md)。請核對完整程序、工作目錄和版本，確認符合後才在本機輸入 Login。外部 SSH 轉送一律拒絕。原主機的資料、外送和批准權限仍然有效。沒有遷移或啟停原服務。19435 的「啟動隔離 Hub」只供合成試用。舊版 284046e4、7e6c4263 以及其他平台原生殼沒有這個 Mac 入口。
+雙擊 MnemeDock。App 核對原主機，必要時啟動它並自動讀回對話。手機配對、撤銷與隔離測試收在「設定」。
 
 ### 選對起點
 
 | 用途 | 現在怎麼做 |
 |---|---|
 | 試目前 main 的 Web 原型 | 用下方指令，開瀏覽器；它不是五平台 App。 |
-| 已配置的 M1 主機 | 用既有桌面「MnemeDock 雙端入口 → 開啟現行版」；「隔離驗收」是候選版，不會自動取代正式服務。這些是已配置機器的入口，剛 clone 的 repo 沒有這個桌面資料夾。 |
+| 已配置的 M1 主機 | 雙擊桌面的 MnemeDock。|
 | Windows／Linux／另一台 Mac | 作為客戶端，經授權私網連同一 Hub；不要在每台機器再啟一份資料庫。 |
 | Android 手機 | 已準備 Termux／Widget 配對流程，見 [R8 說明](https://github.com/juhjuhx/MnemeDock/blob/104757caa266d0d66f6473255d2b14a2b5ee9858/docs/R8.md)；需核對版本及 SSH 主機指紋。手機真實閉環未驗。 |
 | App 內測 | [建置及配對](docs/APP.md) · [Actions 測試包](https://github.com/juhjuhx/MnemeDock/actions/workflows/client.yml) · [每個 SHA 的核驗紀錄](https://github.com/juhjuhx/MnemeDock/issues/4#issuecomment-8114309001) |

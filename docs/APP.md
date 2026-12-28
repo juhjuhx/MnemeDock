@@ -1,6 +1,10 @@
-# MnemeDock 0.2.0 · 內測
+# MnemeDock 0.3.0 · 內測
 
-QR 2 內測 · [驗收與回退](QR2_ACCEPTANCE.md) · [收件匣操作](WORKFLOW_E2E.md) · [權限](SECURITY.md) · [限制](KNOWN_ISSUES.md) · [研究](RESEARCH.md)
+**QR 3 日用入口**　開啟 MnemeDock，等待工作台自動載入。舊版手動登入及隔離操作不適用日常流程。參見 [日用與故障復原](QR3.md)。
+
+## 以下保留前版及進階資料
+
+QR 3 內測 · [驗收與回退](QR2_ACCEPTANCE.md) · [收件匣操作](WORKFLOW_E2E.md) · [權限](SECURITY.md) · [限制](KNOWN_ISSUES.md) · [研究](RESEARCH.md)
 
 這個版本從 ad5a7ba6 的工作台接續。原生視窗共用 app/connect.html，連線後由同一份 Hub index.html 提供工作畫面。Apple 共用 WebKit 控制器，其他系統只包裝系統 WebView。無原生 JS bridge、遠端停止、第二個資料庫或背景派工。M1 與 Android 已能在現有 SDK 打包，故無須加入 Tauri 或 Node。正式 Web 部署和舊捷徑沒有切換。
 

@@ -1,5 +1,8 @@
 """One request on an OS-checked TCP connection. No credential in argv, files or logs."""
 import hashlib
+import re
+import sqlite3
+import socket
 import http.client
 import json
 import os
@@ -48,11 +51,26 @@ class Host:
         pid, = [s[1:] for s in fields if s.startswith('p')]
         require(pid.isdecimal() and int(pid)>1)
         paths = lines('/usr/sbin/lsof','-nP','-a','-p',pid,'-d','cwd,txt','-Fn')
-        require(paths[:5] == ['p'+pid,'fcwd','n'+str(self.root),'ftxt','n'+PYTHON])
-        command = PYTHON + (' -B fixture.py' if self.fixture else ' -B hub.py')
-        require(lines('/bin/ps','-ww','-p',pid,'-o','command=') == [command])
+        require(paths[:2]==['p'+pid,'fcwd'] and paths[3:5]==['ftxt','n'+PYTHON])
+        cwd=paths[2][1:]
+        require(cwd in (str(self.root),str(Path.home())))
+        command,=lines('/bin/ps','-ww','-p',pid,'-o','command=')
+        require(self.accepts(command,cwd))
         stamp, = lines('/bin/ps','-p',pid,'-o','lstart=')
         start = time.mktime(time.strptime(stamp.strip(),'%a %b %d %H:%M:%S %Y'))
+        revision=self.verify_files(start,pid,stamp)
+        self.identity=dict(pid=int(pid),started=stamp,command=command,cwd=cwd,revision=revision)
+        return self.identity
+
+    def accepts(self,command,cwd):
+        if self.fixture:
+            return cwd==str(self.root) and command==PYTHON+' -B fixture.py'
+        if command==PYTHON+' -B hub.py':
+            return cwd==str(self.root)
+        return cwd in (str(Path.home()),str(self.root)) and command in {
+            PYTHON+flags+str(self.root/'launch.py') for flags in (' ',' -B ',' -EsB ')}
+
+    def verify_files(self,start,pid=None,stamp=None):
         require(self.root.resolve()==self.root and self.root.stat().st_uid==os.getuid())
         # Cache the verified revision only inside this process and only until
         # any source identity, inode, metadata or listener changes.
@@ -63,7 +81,7 @@ class Host:
             return (st.st_ino,st.st_size,st.st_ctime_ns,st.st_mtime_ns)
         snapshot=(pid,stamp,tuple(map(stamp_file,paths)))
         if getattr(self,'verified',None)==snapshot:
-            return self.identity
+            return self.identity["revision"]
         digest = hashlib.sha256()
         for name in MODULES:
             path = self.root/(name+'.py')
@@ -81,9 +99,8 @@ class Host:
         require(page.stat().st_size<=150000 and not page.is_symlink())
         require(hashlib.sha256(page.read_bytes()).hexdigest()==BUILDS[revision][1])
         require(tuple(map(stamp_file,paths))==snapshot[2])
-        self.identity=dict(pid=int(pid),started=stamp,command=command,cwd=str(self.root),revision=revision)
-        self.verified=snapshot
-        return self.identity
+        if pid: self.verified=snapshot
+        return revision
 
     def request(self, identity, path, body=None, key=None, read_only=False):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
@@ -127,9 +144,61 @@ class Host:
             conn.close()
 
 
+def supervise(host):
+    """Launch only an intact installed deployment. Reply exclusively over a private pipe."""
+    import fcntl,select
+    folder=Path.home()/'.mneme-dock'
+    config=folder/'profile.json'
+    database=folder/'orders.sqlite'
+    if not all(p.is_file() and not p.is_symlink() for p in (config,database)):
+        sys.exit(14)
+    # Serialize starts across App instances, without a second store or daemon.
+    with config.open('rb') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        try:
+            host.verify_files(float('inf'))
+        except (ValueError,OSError):
+            sys.exit(15)
+        with socket.socket() as sock:
+            sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+            try:
+                sock.bind(('127.0.0.1',host.port))
+            except OSError:
+                identity=host.owner()
+                print(json.dumps([identity,None]))
+                return
+        cfg=json.load(lock)
+        if cfg.get('ssh') or cfg.get('ask_key') or cfg.get('DOCK_SEARCH')=='brave':
+            sys.exit(14)
+        with sqlite3.connect(database.as_uri()+'?mode=ro',uri=True) as db:
+            if db.execute("SELECT 1 FROM jobs WHERE state LIKE '%RUN%' LIMIT 1").fetchone():
+                sys.exit(16)
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gates'").fetchone():
+                if db.execute("SELECT 1 FROM gates WHERE phase IN ('WAITING','APPROVED') LIMIT 1").fetchone():
+                    sys.exit(16)
+        env=dict(HOME=str(Path.home()),DOCK_HOME=str(folder),BROWSER='/usr/bin/true %s',
+                 PATH='/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin')
+        child=subprocess.Popen(['/Library/Frameworks/Python.framework/Versions/3.14/bin/python3','-EsB',
+                                host.root/'launch.py'],env=env,cwd=Path.home(),start_new_session=True,
+                               stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+        if not select.select([child.stdout],[],[],15)[0]:
+            sys.exit(17)
+        first=child.stdout.readline(256)
+        match=re.fullmatch(rb'http://127[.]0[.]0[.]1:8435/ +Login: ([A-Za-z0-9_-]{32})\n',first)
+        if not match: sys.exit(17)
+        identity=host.owner()
+        require(identity['pid']==child.pid)
+        host.request(identity,'/')
+        host.request(identity,'/api',b'{"op":"models"}')
+        print(json.dumps([identity,match[1].decode()]))
+
+
 def main():
     host = Host() if len(sys.argv)==1 else Host(int(sys.argv[1]),Path(sys.argv[2]))
     packet = json.load(sys.stdin.buffer)
+    if packet=={'supervise':True} and not host.fixture:
+        supervise(host)
+        return
     identity = host.owner()
     if not packet:
         page = host.request(identity,'/')

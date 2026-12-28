@@ -31,11 +31,18 @@ public final class Phone extends Activity {
     private int generation;
     private boolean scanning, writing, inbox, qr2, offline, resumed;
     private String shared;
+    private Network lastNetwork;
+    private int reconnects;
     Capture editor;
     private final ConnectivityManager.NetworkCallback networks=new ConnectivityManager.NetworkCallback() {
         @Override public void onAvailable(Network network) {
             runOnUiThread(()->{
-                if(resumed && offline && !writing && editor==null && !scanning)load(null);
+                boolean changed=lastNetwork!=null && !lastNetwork.equals(network);
+                lastNetwork=network;
+                if(resumed && (offline || changed) && !writing && editor==null && !scanning) {
+                    reconnects=0;
+                    load(null);
+                }
             });
         }
     };
@@ -76,6 +83,7 @@ public final class Phone extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed=true;
+        reconnects=0;
         if(!scanning && !writing && editor==null) load(null);
     }
     @Override protected void onPause() {
@@ -268,7 +276,7 @@ public final class Phone extends Activity {
         offline=false;
         if(qr==null && !prefs.contains("device")) {
             screen("連回你的 Mac");
-            text("先連上私人通道，在 Mac 登入後按「配對手機」。掃一次，之後開啟就會接回。",17);
+            text("在 Mac 開啟 MnemeDock，選「設定 → 配對手機」。私人通道就緒後掃一次，之後開啟就會接回。",17);
             options();
             return;
         }
@@ -294,6 +302,7 @@ public final class Phone extends Activity {
                 runOnUiThread(()->{
                     if(run!=generation)return;
                     scanning=false;
+                    reconnects=0;
                     qr2=canWrite;
                     if(shared!=null && qr2 && pendingItem==null) { compose(); return; }
                     if(showBox) { inbox=true; showInbox(rows,pendingItem);return; }
@@ -328,6 +337,11 @@ public final class Phone extends Activity {
                     if(run!=generation)return;
                     scanning=false;
                     offline=qr==null && e instanceof IOException && !(e instanceof SSLException);
+                    if(offline && reconnects<2) {
+                        box.postDelayed(()->{
+                            if(run==generation && resumed && offline && !writing && editor==null && !scanning)load(null);
+                        },++reconnects*2500L);
+                    }
                     screen(e instanceof SecurityException?"請重新掃碼":"無法連線");
                     if(e instanceof SSLException)text("私人通道已中斷、授權已撤銷或憑證無法驗證。先檢查 Mac 與連線，憑證更換後請重新掃碼。",17);
                     else if(e instanceof SecurityException)text(qr!=null?"配對碼已使用或超過 60 秒，請在 Mac 取得新碼。":"手機授權已撤銷或失效。",17);

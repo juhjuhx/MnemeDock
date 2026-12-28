@@ -40,13 +40,22 @@ import UIKit
         #if os(macOS)
         picker?.cancel()
         lifetime?.cancel()
-        if existing != nil { view.window?.title = "MnemeDock · QA 19435 ／ 既有 Hub 8435" }
+        if existing != nil { view.window?.title = "MnemeDock" }
         gateway.identity = nil
         existing = nil
         allowVerifiedLoad = false
         #endif
         message = notice
         paired = ""
+        #if os(macOS) && !QA
+        if !Mac.delegate.testing {
+            view.isHidden=true
+            Mac.delegate.openButton.isHidden=false
+            if !notice.isEmpty { Mac.delegate.status.stringValue=notice }
+            return
+        }
+        view.isHidden=false
+        #endif
         let url = Bundle.main.url(forResource:"connect",withExtension:"html")!
         view.loadHTMLString(try! String(contentsOf:url, encoding:.utf8), baseURL:nil)
     }
@@ -92,6 +101,9 @@ import UIKit
         if paired.isEmpty && !message.isEmpty {
             view.evaluateJavaScript("document.getElementById('status').textContent='"+message+"'")
         }
+        #if os(macOS) && !QA
+        if existing != nil && webView.url?.absoluteString==paired { Mac.delegate.loadWorkspace() }
+        #endif
         #if QA
         #if EXISTING_TEST
         if existing != nil, webView.url?.absoluteString == paired { verifyExisting() }
@@ -111,6 +123,25 @@ import UIKit
     let login = NSTextField(labelWithString:"")
     lazy var client = Client()
     var busy = false
+    let supervisor=HostSupervisor()
+    var testing=false
+    let openButton=NSButton(title:"開啟工作台",target:nil,action:nil)
+    @objc func daily() {
+        guard !busy else { return }
+        testing=false
+        chooseExisting()
+    }
+    @objc func settings(_ sender:NSMenuItem) {
+        guard !busy else { return }
+        switch sender.tag {
+        case 0: client.gateway.phone.action(false)
+        case 1: client.gateway.phone.action(true)
+        case 2: testing=false;client.home();status.stringValue="已斷線，原工作仍保留"
+        case 3: testing=true;client.home();run("start")
+        case 4: if testing { run("stop") }
+        default: daily()
+        }
+    }
     static func main() {
         #if QA
         setbuf(stdout,nil)
@@ -123,6 +154,9 @@ import UIKit
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func applicationDidFinishLaunching(_ notification:Notification) {
+        #if !QA
+        UserDefaults.standard.set("opening",forKey:"LastConnection")
+        #endif
         let menu = NSMenu()
         let edit = NSMenu(title:"編輯")
         for (name,action,key) in [("拷貝","copy:","c"),("貼上","paste:","v"),("全選","selectAll:","a"),("結束","terminate:","q")] {
@@ -133,6 +167,7 @@ import UIKit
         main.submenu = edit
         NSApp.mainMenu = menu
         let content = window.contentView!
+        #if QA
         window.title = "MnemeDock · QA 19435 ／ 既有 Hub 8435"
         window.minSize = NSSize(width:1030,height:550)
         for (i,title) in ["啟動隔離 Hub","主機狀態","停止隔離 Hub","斷線／配對","連線既有 Hub","配對手機","撤銷手機"].enumerated() {
@@ -142,6 +177,23 @@ import UIKit
             b.autoresizingMask = [.minYMargin]
             content.addSubview(b)
         }
+        #else
+        window.title="MnemeDock"
+        window.minSize=NSSize(width:780,height:520)
+        openButton.target=self
+        openButton.action=#selector(daily)
+        openButton.frame=NSRect(x:440,y:360,width:220,height:48)
+        openButton.autoresizingMask=[.minXMargin,.maxXMargin,.minYMargin,.maxYMargin]
+        content.addSubview(openButton)
+        let options=NSMenuItem()
+        let settingsMenu=NSMenu(title:"設定")
+        menu.addItem(options)
+        options.submenu=settingsMenu
+        for (i,title) in ["配對手機","撤銷手機","斷線","啟動隔離測試","停止隔離測試","回到工作台"].enumerated() {
+            let item=settingsMenu.addItem(withTitle:title,action:#selector(settings(_:)),keyEquivalent:"")
+            item.target=self;item.tag=i
+        }
+        #endif
         for (i,label) in [status,login].enumerated() {
             label.frame = NSRect(x:20,y:696-i*23,width:740,height:22)
             label.isSelectable = true
@@ -150,6 +202,11 @@ import UIKit
         }
         client.view.frame = NSRect(x:0,y:0,width:1100,height:665)
         client.view.autoresizingMask = [.width,.height]
+        #if !QA
+        status.frame.origin.y=726
+        login.frame.origin.y=703
+        client.view.frame.size.height=698
+        #endif
         content.addSubview(client.view)
         window.center()
         window.makeKeyAndOrderFront(nil)
@@ -170,7 +227,7 @@ import UIKit
         #endif
         #else
         NSApp.activate(ignoringOtherApps:true)
-        status.stringValue = "既有主機請按「連線既有 Hub」。測試主機僅限 19435。"
+        daily()
         #endif
     }
     @objc func click(_ button:NSButton) {
