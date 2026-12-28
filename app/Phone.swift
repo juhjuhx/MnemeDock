@@ -81,11 +81,11 @@ import CoreImage
     }
     private func receive(_ line:String,from p:Process) {
         guard self.process === p else { return }
-        if line=="ready" { Mac.delegate.status.stringValue="手機唯讀通道就緒 · 僅限私人轉送" }
+        if line=="ready" { Mac.delegate.status.stringValue="手機通道就緒 · 僅限私人轉送" }
         else if line=="paired" {
             if let sheet=alert?.window { sheet.sheetParent?.endSheet(sheet) }
-            Mac.delegate.status.stringValue="已配對一部手機 · 只讀"
-        } else if line.hasPrefix("MD1:") { show(line) }
+            Mac.delegate.status.stringValue="已配對一部手機 · 可存草稿"
+        } else if line.hasPrefix("MD2:") { show(line) }
     }
     func action(_ revoke:Bool) {
         if revoke {
@@ -133,7 +133,7 @@ import CoreImage
         dialog.window.sharingType = .none
         alert=dialog
         dialog.messageText="用 Android 的 MnemeDock 掃碼"
-        dialog.informativeText="60 秒內有效，僅限一部手機。掃碼將取代舊裝置，可讀取對話和工單。請勿截圖分享。"
+        dialog.informativeText="60 秒內有效，僅限一部手機。掃碼將取代舊裝置，可讀取對話、工單、收件匣及提交待批准草稿。請勿截圖分享。"
         dialog.accessoryView=NSImageView(image:image)
         dialog.addButton(withTitle:"關閉並作廢")
         dialog.beginSheetModal(for:Mac.delegate.window) { [weak self] _ in

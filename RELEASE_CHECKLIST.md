@@ -1,3 +1,9 @@
+# QR 2 · [PR #9](https://github.com/juhjuhx/MnemeDock/pull/9/checks)
+
+僅授權測試預發行。核對 manifest.source、五平台安裝及啟動、SHA256SUMS、掃描私密內容、附安裝及回退指南。保留 QR 1。禁止 Stable、合併及替換 Hub。 以候選 SHA 對照 Actions 與預發行說明。
+
+## 以下是歷史紀錄
+
 # 發行檢查
 
 **MERGE_HOLD · NATIVE_RELEASE_HOLD · COMMERCIAL_NO_GO**

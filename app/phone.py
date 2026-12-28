@@ -1,4 +1,4 @@
-"""Mac-only, session-bound, read-only adapter. Control messages use inherited pipes."""
+"""Mac-only, session-bound, scoped adapter. Control messages use inherited pipes."""
 import hashlib
 import http.server
 import json
@@ -22,7 +22,12 @@ class Pairing:
         if root.is_symlink() or root.stat().st_uid != os.getuid() or root.stat().st_mode & 0o077:
             raise PermissionError()
         cert, key = root/'cert.pem',root/'key.pem'
-        self.file = root/'device'
+        self.file=root/'device'
+        for path in (self.file,cert,key):
+            if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_uid!=os.getuid())):
+                raise PermissionError()
+            if path.exists():
+                path.chmod(0o600)
         renew = not cert.exists() or not key.exists() or subprocess.run(
             ['/usr/bin/openssl','x509','-in',str(cert),'-checkend','60','-noout'],
             stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=4).returncode!=0
@@ -50,7 +55,7 @@ class Pairing:
         with self.lock:
             self.code = secrets.token_hex(24)
             self.deadline = time.monotonic()+60
-            return 'MD1:'+self.pin+':'+self.code
+            return 'MD2:'+self.pin+':'+self.code
 
     def revoke(self):
         with self.lock:
@@ -64,14 +69,24 @@ class Pairing:
                 self.code = ''
                 device = secrets.token_hex(32)
                 temp = self.file.with_suffix('.new')
-                temp.write_text(digest(device))
+                temp.write_text('MD2:'+digest(device))
                 temp.chmod(0o600)
                 temp.replace(self.file)
                 return {'device':device}
-            if (path!='/read' or not self.file.exists() or
-                    not secrets.compare_digest(self.file.read_text(),digest(token))):
+            if not self.file.exists() or not isinstance(obj,dict):
+                raise PermissionError()
+            saved=self.file.read_text()
+            writable=secrets.compare_digest(saved,'MD2:'+digest(token))
+            if not writable and not secrets.compare_digest(saved,digest(token)):
+                raise PermissionError()
+            if path=='/capture' and writable:
+                from inbox import capture_fields
+                return self.read(dict(op='capture',**capture_fields(obj)))
+            if path!='/read':
                 raise PermissionError()
             op = obj.get('op')
+            if op=='inbox' and writable:
+                return self.read(dict(op='inbox',before=obj.get('before',0)))
             if op not in ('topics','history','jobs'):
                 raise PermissionError()
             query = {'op':op}
@@ -90,7 +105,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get('Content-Length',0))
             auth = self.headers.get('Authorization','')
-            if not 0<length<=4096 or not auth.startswith('Bearer ') or self.headers.get('Origin'):
+            if not 0<length<=100000 or not auth.startswith('Bearer ') or self.headers.get('Origin'):
                 raise PermissionError()
             result = self.server.pairing.handle(self.path,auth[7:],json.loads(self.rfile.read(length)))
             if self.path=="/pair" and self.server.notify:
@@ -129,14 +144,21 @@ def serve(pairing,port=19436):
 
 def main():
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-    import local_host
+    import local_host, inbox
     os.umask(0o077)
     session=json.loads(sys.stdin.buffer.readline())
     host=local_host.Host() if len(sys.argv)==2 else local_host.Host(int(sys.argv[2]),Path(sys.argv[3]))
     identity=session['identity']
     local_host.require(identity==host.owner())
 
+    def studio(obj):
+        return host.request(identity,'/api',inbox.pack(obj).encode(),session['login'],read_only=True)
+    book=inbox.Inbox(studio)
     def read(query):
+        if query['op']=='inbox':
+            return book.list(query['before'])
+        if query['op']=='capture':
+            return book.capture(query)
         result=host.request(identity,'/api',json.dumps(query).encode(),session['login'],read_only=True)
         if query['op']=='history':
             return [{'question':r['question'],'answer':r['reply'].get('answer') or r['reply'].get('status','')} for r in result]

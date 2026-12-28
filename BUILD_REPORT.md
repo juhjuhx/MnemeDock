@@ -1,3 +1,9 @@
+# QR 2 · [PR #9](https://github.com/juhjuhx/MnemeDock/pull/9/checks)
+
+乾淨 checkout 依 docs/QR2_ACCEPTANCE.md 重建。五平台各自保留 14 天的套件與 results.json。未通過的階段不得用先前建置補算。 以候選 SHA 對照 Actions 與預發行說明。
+
+## 以下是歷史紀錄
+
 # P0 建置紀錄
 
 | 核對對象 | 證據 |

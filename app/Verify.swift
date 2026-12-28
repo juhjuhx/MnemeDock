@@ -173,6 +173,18 @@ extension Client {
                     for(let n=0;n<100;n++){if(f())return;await new Promise(r=>setTimeout(r,50))}
                     throw Error('timeout')
                 }
+                el('#openInbox').click()
+                await wait(()=>el('#qrStatus').textContent.includes('還沒有'))
+                el('#qrNew').click()
+                el('#qrRows textarea').value='one item'
+                const send=[...document.querySelectorAll('#qrRows button')].find(b=>b.textContent==='送交主機批准')
+                send.click()
+                send.click()
+                await wait(()=>el('#qrStatus').textContent.includes('PENDING'))
+                const [item,...more]=await api('desk',{action:'list'})
+                if(more.length || item.body!=='one item' || item.result)return 'inbox'
+                if(!el('#qrRows').textContent.includes('批准並執行一次'))return 'approval'
+                el('#qrClose').click()
                 for(let i=1;i<=2;i++){
                     window.pickNext=true
                     await wait(()=>window.pickerCount===i)
@@ -211,7 +223,7 @@ extension Client {
                         }
                         return
                     }
-                    print("Attachment cancel, selection and download PASS")
+                    print("Inbox double click, attachment cancel, selection and download PASS")
                     if let folder=ProcessInfo.processInfo.environment["TEST_EVIDENCE"], !folder.isEmpty {
                         let path=URL(fileURLWithPath:folder).appendingPathComponent(self.existing!.version.prefix(2)+".png")
                         self.view.takeSnapshot(with:nil) { image,_ in

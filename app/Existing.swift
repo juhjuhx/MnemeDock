@@ -36,7 +36,7 @@ struct ExistingHost {
             #if EXISTING_TEST
             process.arguments! += [String(port), ProcessInfo.processInfo.environment["TEST_ROOT"]!]
             #endif
-            process.environment = ["LC_ALL":"C","PATH":"/usr/bin:/bin"]
+            process.environment = ["LC_ALL":"C","PATH":"/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin"]
             process.standardInput = pipe
             process.standardOutput = output
             process.standardError = FileHandle.nullDevice
@@ -114,10 +114,12 @@ struct ExistingHost {
         }
         </script>
         """
+        let desk = try String(contentsOf:Bundle.main.url(forResource:"desk",withExtension:"html")!,encoding:.utf8)
         let html = String(decoding:data,as:UTF8.self)
             .replacingOccurrences(of:"<meta charset=\"utf-8\">",with:"<meta charset=\"utf-8\">"+policy)
             .replacingOccurrences(of:"<script>",with:"<div id=\"authState\" role=\"status\" style=\"position:fixed;bottom:2px;left:8px;font-size:12px\">未驗證 · 請載入對話</div>"+guardScript+"<script>")
-        guard html.contains(policy), html.contains(guardScript) else { throw Failure.unsupported }
+            .replacingOccurrences(of:"</html>",with:desk+"</html>")
+        guard html.contains(desk), html.contains(policy), html.contains(guardScript) else { throw Failure.unsupported }
         return ExistingHost(identity:owner,version:version,html:html)
     }
 }

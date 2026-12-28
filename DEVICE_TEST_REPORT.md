@@ -1,3 +1,9 @@
+# QR 2 · [PR #9](https://github.com/juhjuhx/MnemeDock/pull/9/checks)
+
+M1 以 R7、R8 合成服務完成原生登入、收件匣雙擊、附件取消與重選、下載和草稿。Android 模擬器已送件並讀回真模型結果。撤銷舊斷言及掃描逾時見已知限制。實體 Android、Windows、Linux、iOS、實際 SSH、睡眠、換網、長時運行、升降版與真 Agent 均 NOT_EXECUTED。 以候選 SHA 對照 Actions 與預發行說明。
+
+## 以下是歷史紀錄
+
 # 裝置與運行範圍
 
 - M1 284046e4 · PACKAGE_VERIFIED、DEVICE_VERIFIED。核對兩層 ZIP、manifest、Git 來源、Bundle ID 與 ad hoc 簽章。原生 open 啟動、視窗、19435 啟停、配對、登入、讀空對話、建立一張合成草稿、清單回讀 DRAFT。未批准或執行。

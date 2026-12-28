@@ -1,4 +1,6 @@
-# MnemeDock 0.1.0 · 內測
+# MnemeDock 0.2.0 · 內測
+
+QR 2 內測 · [驗收與回退](QR2_ACCEPTANCE.md) · [收件匣操作](WORKFLOW_E2E.md) · [權限](SECURITY.md) · [限制](KNOWN_ISSUES.md) · [研究](RESEARCH.md)
 
 這個版本從 ad5a7ba6 的工作台接續。原生視窗共用 app/connect.html，連線後由同一份 Hub index.html 提供工作畫面。Apple 共用 WebKit 控制器，其他系統只包裝系統 WebView。無原生 JS bridge、遠端停止、第二個資料庫或背景派工。M1 與 Android 已能在現有 SDK 打包，故無須加入 Tauri 或 Node。正式 Web 部署和舊捷徑沒有切換。
 
@@ -38,6 +40,6 @@ Android 在已配對工作台按「附件」後，用系統檔案選擇器選一
 
 先跑 `python3 -m unittest -b`、`python3 smoke.py --http-only`，有 Playwright Chromium 再跑 `python3 smoke.py`。M1 在 19435 空閒時執行 `python3 app/build.py verify`，使用隨機空目錄與實際 WKWebView，驗證後安全停止。非實體手機驗收。
 
-PR 先跑 HTTP 與配對測試，再獨立建 Mac、Android 冒煙包。預設分支登記 client.yml 後，獲授權才用 `gh workflow run client.yml -R juhjuhx/MnemeDock --ref BRANCH -f sha=FULL_SHA` 建完整矩陣。每次核對 run、job 和 SHA，下載 `gh run download RUN_ID -R juhjuhx/MnemeDock`。保存 14 天。沒有跨平台共用快取、上架、Release、付款或自架 runner。
+PR 先跑 HTTP 與配對測試，再驗五平台安裝與啟動。預設分支登記 client.yml 後，獲授權才用 `gh workflow run client.yml -R juhjuhx/MnemeDock --ref BRANCH -f sha=FULL_SHA` 建完整矩陣。每次核對 run、job 和 SHA，下載 `gh run download RUN_ID -R juhjuhx/MnemeDock`。保存 14 天。沒有跨平台共用快取、上架、Release、付款或自架 runner。
 
 程式、既有 dock.svg 衍生圖示及各包附 [LicenseRef-MITNC-1.0](../LICENSE)。Android WebView、Apple WebKit、系統 GTK/WebKitGTK（動態連結）和 Python 由平台提供。Windows 依賴 Microsoft.Web.WebView2 SDK 1.0.2903.40 與 Evergreen Runtime，須保留 SDK 隨附條款，發行前再核對散布許可。NSIS 僅作安裝器。內測不授權商店散布。

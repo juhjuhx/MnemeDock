@@ -54,6 +54,16 @@ class Host:
         stamp, = lines('/bin/ps','-p',pid,'-o','lstart=')
         start = time.mktime(time.strptime(stamp.strip(),'%a %b %d %H:%M:%S %Y'))
         require(self.root.resolve()==self.root and self.root.stat().st_uid==os.getuid())
+        # Cache the verified revision only inside this process and only until
+        # any source identity, inode, metadata or listener changes.
+        paths=[self.root/(n+'.py') for n in MODULES]+[self.root/'index.html']
+        def stamp_file(path):
+            if not path.exists(): return None
+            st=path.lstat()
+            return (st.st_ino,st.st_size,st.st_ctime_ns,st.st_mtime_ns)
+        snapshot=(pid,stamp,tuple(map(stamp_file,paths)))
+        if getattr(self,'verified',None)==snapshot:
+            return self.identity
         digest = hashlib.sha256()
         for name in MODULES:
             path = self.root/(name+'.py')
@@ -70,7 +80,10 @@ class Host:
         page = self.root/'index.html'
         require(page.stat().st_size<=150000 and not page.is_symlink())
         require(hashlib.sha256(page.read_bytes()).hexdigest()==BUILDS[revision][1])
-        return dict(pid=int(pid),started=stamp,command=command,cwd=str(self.root),revision=revision)
+        require(tuple(map(stamp_file,paths))==snapshot[2])
+        self.identity=dict(pid=int(pid),started=stamp,command=command,cwd=str(self.root),revision=revision)
+        self.verified=snapshot
+        return self.identity
 
     def request(self, identity, path, body=None, key=None, read_only=False):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
@@ -127,7 +140,21 @@ def main():
     require(packet['identity']==identity)
     key, body = packet['request']
     require(isinstance(key,str) and key and isinstance(body,str) and 0<len(body.encode())<=3000000)
-    if json.loads(body)['op']=='models':
+    obj=json.loads(body)
+    if obj['op']=='desk':
+        sys.path.insert(0,str(Path(__file__).resolve().parent))
+        import inbox
+        def studio(query):
+            return host.request(identity,'/api',inbox.pack(query).encode(),key,read_only=True)
+        try:
+            result=inbox.Inbox(studio).dispatch(obj,inbox.execute)
+            code=200
+        except (PermissionError,ValueError,KeyError,TypeError):
+            result,code={},400
+        print(code,'application/json',flush=True)
+        sys.stdout.buffer.write(inbox.pack(result).encode())
+        return
+    if obj['op']=='models':
         host.request(identity,'/api',b'{"op":"models"}')
     host.request(identity,'/api',body.encode(),key)
 

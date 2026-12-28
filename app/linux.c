@@ -34,6 +34,17 @@ static gboolean failed(WebKitWebView *web, WebKitLoadEvent event, gchar *uri, GE
     }
     return TRUE;
 }
+static void checked(GObject *object, GAsyncResult *result, gpointer win) {
+    JSCValue *value=webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(object),result,NULL);
+    if (value && jsc_value_to_boolean(value)) g_print("MnemeDock QA Ready\n");
+    g_clear_object(&value);
+    gtk_widget_destroy(GTK_WIDGET(win));
+}
+static void ready(WebKitWebView *web, WebKitLoadEvent event, gpointer win) {
+    if (event==WEBKIT_LOAD_FINISHED)
+        webkit_web_view_evaluate_javascript(web,"Boolean(document.querySelector('#pair'))",
+                                            -1,NULL,NULL,NULL,checked,win);
+}
 int main(int argc, char **argv) {
     gtk_init(&argc,&argv);
     if (!g_file_get_contents("/usr/share/mnemedock-qa/connect.html",&page,NULL,NULL)) return 1;
@@ -46,6 +57,8 @@ int main(int argc, char **argv) {
     g_signal_connect(web,"decide-policy",G_CALLBACK(policy),NULL);
     g_signal_connect(web,"load-failed",G_CALLBACK(failed),win);
     g_signal_connect(win,"destroy",G_CALLBACK(gtk_main_quit),NULL);
+    if (!g_strcmp0(g_getenv("MNEMEDOCK_CI_SMOKE"),"1"))
+        g_signal_connect(web,"load-changed",G_CALLBACK(ready),win);
     home(WEBKIT_WEB_VIEW(web));
     gtk_widget_show_all(win);
     gtk_main();
