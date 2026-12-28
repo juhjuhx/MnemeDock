@@ -146,7 +146,7 @@ jobs:
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do kill -0 "$EMU_PID" || exit 1; sleep 3; done'
           adb shell input keyevent 82
           adb install dist/*.apk
-          adb shell am start -W -n io.github.juhjuhx.mnemedock.internalqa/.Client
+          adb shell am start -W -n io.github.juhjuhx.mnemedock.internalqa/.Phone
           sleep 4
           adb shell pidof io.github.juhjuhx.mnemedock.internalqa
           adb exec-out screencap -p > "$RUNNER_TEMP/android.png"

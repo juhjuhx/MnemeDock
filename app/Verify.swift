@@ -146,3 +146,87 @@ extension Client {
     }
 }
 #endif
+#if EXISTING_TEST
+extension Client {
+    func verifyExisting() {
+        print("Loaded", existing!.version)
+        Mac.delegate.qaFolder=URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_ROOT"]!)
+        let clicks = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds:100_000_000)
+                _ = try? await self.view.evaluateJavaScript("if(window.pickNext){window.pickNext=false;el('#attach').click()}")
+            }
+        }
+        view.callAsyncJavaScript("""
+            if(location.origin!==expected) return 'wrong origin'
+            if(!(await sameHost()))return 'version'
+            el('#key').value='invalid'
+            try { await api('models'); return 'accepted invalid login' }catch{}
+            if(authenticated)return 'invalid pairing'
+            el('#key').value='synthetic'
+            try { await api('draft',{repo:'sample/project',sha:'b'.repeat(40),goal:'blocked'});return 'unauthenticated draft' }catch{}
+            topic.value='test'
+            await resume()
+            if(!authenticated || !out.textContent.includes('synthetic'))return 'history'
+            if(!phone){
+                const wait=async f=>{
+                    for(let n=0;n<100;n++){if(f())return;await new Promise(r=>setTimeout(r,50))}
+                    throw Error('timeout')
+                }
+                for(let i=1;i<=2;i++){
+                    window.pickNext=true
+                    await wait(()=>window.pickerCount===i)
+                    if(i===1 && file.files.length)return 'cancel'
+                }
+                await wait(()=>file.files.length===1)
+                if(!(await attachment(file.files[0])).suffix.endsWith('QA'))return 'bytes'
+                el('#remove').click()
+                download('answer.md','驗收')
+                await wait(()=>window.exportOK)
+            }
+            const a=await api('draft',{repo:'sample/project',sha:'a'.repeat(40),goal:'synthetic only'})
+            const list=await api('jobs')
+            if(!a.id || list.length!==1 || list[0].id!==a.id || list[0].state!=='DRAFT')return 'draft'
+            el('#key').value=''
+            resetClient()
+            return 'PASS'
+            """,arguments:["expected":String(ExistingHost.root.dropLast()),"phone":ProcessInfo.processInfo.environment["TEST_PHONE"]=="1"],in:nil,in:.page) { result in
+                clicks.cancel()
+                if case let .success(value) = result, value as? String == "PASS" {
+                    print("Origin, rejection, login, history, draft and readback PASS")
+                    if ProcessInfo.processInfo.environment["TEST_PHONE"]=="1" {
+                        self.gateway.phone.action(false)
+                        let signal=Mac.delegate.qaFolder!.appendingPathComponent("revoke")
+                        DispatchQueue.global(qos:.userInitiated).async {
+                            for _ in 0..<800 {
+                                if FileManager.default.fileExists(atPath:signal.path) {
+                                    DispatchQueue.main.async {
+                                        print("Request Mac revocation")
+                                        self.gateway.phone.action(true)
+                                    }
+                                    return
+                                }
+                                Thread.sleep(forTimeInterval:0.25)
+                            }
+                        }
+                        return
+                    }
+                    print("Attachment cancel, selection and download PASS")
+                    if let folder=ProcessInfo.processInfo.environment["TEST_EVIDENCE"], !folder.isEmpty {
+                        let path=URL(fileURLWithPath:folder).appendingPathComponent(self.existing!.version.prefix(2)+".png")
+                        self.view.takeSnapshot(with:nil) { image,_ in
+                            guard let data=image?.tiffRepresentation,
+                                  let png=NSBitmapImageRep(data:data)?.representation(using:.png,properties:[:])
+                            else { exit(10) }
+                            do { try png.write(to:path,options:.withoutOverwriting); exit(0) } catch { exit(11) }
+                        }
+                        return
+                    }
+                    exit(0)
+                }
+                print("Synthetic test failed",result)
+                exit(9)
+            }
+    }
+}
+#endif
