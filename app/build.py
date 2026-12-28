@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
 APP = ROOT / 'app'
 OUT = ROOT / 'dist'
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 ID = 'io.github.juhjuhx.mnemedock.internalqa'
 TOOLS = {}
 SHA = subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip()
@@ -54,6 +54,10 @@ def mac(tmp, output, qa):
     shutil.copy(APP/'connect.html',res)
     shutil.copy(APP/'local_host.py',res)
     shutil.copy(APP/'phone.py',res)
+    for f in ('inbox.py','research.py','desk.html'):
+        shutil.copy(ROOT/f,res)
+    for f in ('inbox.py','desk.html'):
+        shutil.copy(ROOT/f,host)
     shutil.copy('LICENSE',res)
     icons = tmp/'dock.iconset'
     icons.mkdir()
@@ -64,7 +68,7 @@ def mac(tmp, output, qa):
                 icons/f'icon_{n}x{n}{suffix}.png',stdout=subprocess.DEVNULL)
     run('iconutil','-c','icns',icons,'-o',res/'dock.icns')
     with (contents/'Info.plist').open('wb') as f:
-        plistlib.dump(dict(CFBundleIconFile='dock',CFBundleIdentifier=ID,CFBundleVersion='1',CFBundleShortVersionString=VERSION,
+        plistlib.dump(dict(CFBundleIconFile='dock',CFBundleIdentifier=ID,CFBundleVersion='2',CFBundleShortVersionString=VERSION,
             CFBundlePackageType='APPL',CFBundleExecutable='MnemeDock',CFBundleName='MnemeDock',
             NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True),NSHighResolutionCapable=True),f)
     run('swiftc','-target','arm64-apple-macos13','-parse-as-library',

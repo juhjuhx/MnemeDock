@@ -636,10 +636,15 @@ class UI(BaseHTTPRequestHandler):
             header = (f'<div style="padding:5px;text-align:center">Hub {banner[1][:12]}'
                       ' · 已連線 · 隔離模式，模型與執行器停用　'
                       '<a href="/disconnect">斷線</a></div>')
+            page=page.replace('</html>',Path(__file__).with_name('desk.html').read_text(encoding='utf8')+'</html>')
             return self.send(page.replace('<p id="tip">', header + '<p id="tip">'), 'text/html')
         if self.path != '/':
             return self.send_error(404)
-        self.send(Path(__file__).with_name('index.html').read_text(encoding='utf8'),'text/html')
+        page=Path(__file__).with_name('index.html').read_text(encoding='utf8')
+        desk=Path(__file__).with_name('desk.html')
+        if desk.is_file():
+            page=page.replace('</html>',desk.read_text(encoding='utf8')+'</html>')
+        self.send(page,'text/html')
 
     def do_POST(self):
         authority=getattr(self.server,'authority','127.0.0.1:8435')
@@ -661,6 +666,14 @@ class UI(BaseHTTPRequestHandler):
             readonly=os.getenv('DOCK_READ_ONLY')=='yes'
             if readonly and (op not in ('identity','turn','history','topics','jobs','inspect','models','routes','media','conversations','studio','dashboard','project','intent','capabilities','events','artifact') or (op=='studio' and 'body' in obj)):
                 return self.send(pack(dict(status='READ_ONLY')))
+            if op=='desk':
+                import inbox
+                def write_plan(query):
+                    with ledger() as db:
+                        return studio.plan(db,query)
+                if obj.get('action') not in ('capture','get','list','save'):
+                    return self.send_error(403)
+                return self.send(pack(inbox.Inbox(write_plan).dispatch(obj)))
             if op in ('stream','ask','studio') and cid is not None:
                 with ledger() as db:
                     obj['topic']=continuity.storage(db,cid)

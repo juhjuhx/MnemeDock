@@ -1,6 +1,9 @@
 package io.github.juhjuhx.mnemedock.internalqa;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
@@ -26,7 +29,33 @@ public final class Phone extends Activity {
     private String topic;
     private boolean jobs;
     private int generation;
-    private boolean scanning;
+    private boolean scanning, writing, inbox, qr2, offline, resumed;
+    private String shared;
+    Capture editor;
+    private final ConnectivityManager.NetworkCallback networks=new ConnectivityManager.NetworkCallback() {
+        @Override public void onAvailable(Network network) {
+            runOnUiThread(()->{
+                if(resumed && offline && !writing && editor==null && !scanning)load(null);
+            });
+        }
+    };
+
+    private void receive(Intent intent) {
+        if(!Intent.ACTION_SEND.equals(intent.getAction()) || !"text/plain".equals(intent.getType()))return;
+        CharSequence content=intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if(content==null || content.length()>12000 || editor!=null || writing || shared!=null) {
+            Toast.makeText(this,"分享內容未加入。請先完成現有編輯，再分享 12,000 字以內的純文字。",Toast.LENGTH_LONG).show();
+            return;
+        }
+        shared=content.toString();
+        intent.removeExtra(Intent.EXTRA_TEXT);
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        receive(intent);
+    }
+    void execute(Runnable task) { io.execute(task); }
+
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -40,21 +69,28 @@ public final class Phone extends Activity {
         box.setPadding(pad,pad,pad,pad);
         page.addView(box);
         setContentView(page);
+        receive(getIntent());
+        getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networks);
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if(!scanning) load(null);
+        resumed=true;
+        if(!scanning && !writing && editor==null) load(null);
+    }
+    @Override protected void onPause() {
+        resumed=false;
+        super.onPause();
     }
 
-    private void text(String message,int size) {
+    void text(String message,int size) {
         TextView t=new TextView(this);
         t.setText(message);
         t.setTextSize(size);
         t.setPadding(0,16,0,16);
         box.addView(t);
     }
-    private void button(String title,Runnable action) {
+    void button(String title,Runnable action) {
         Button b=new Button(this);
         b.setAllCaps(false);
         b.setText(title);
@@ -68,35 +104,168 @@ public final class Phone extends Activity {
     }
     private void options() {
         button("掃描 Mac 配對碼",()->{
+            if(prefs.contains("pending")) {
+                Toast.makeText(this,"請先核對上次未確認的內容，再更換配對",Toast.LENGTH_LONG).show();
+                return;
+            }
             scanning=true;
             startActivityForResult(new Intent(this,Scan.class),7);
         });
         if(prefs.contains("device")) button("忘記這部 Mac",()->{
-            prefs.edit().clear().commit();
-            topic=null; jobs=false;
-            load(null);
+            new AlertDialog.Builder(this).setMessage("清除此手機的授權和未確認內容？已儲存的項目仍留在 Mac。")
+                    .setNegativeButton("取消",null).setPositiveButton("忘記",(d,w)->forget()).show();
         });
         button("進入隔離測試版",()->startActivity(new Intent(this,Client.class)));
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
+        if(code==Capture.PICK) {
+            if(editor!=null)editor.selected(result,data);
+            return;
+        }
         if(code==7 && result==RESULT_OK && data!=null) {
+            inbox=false;
             topic=null; jobs=false;
             load(data.getStringExtra("qr"));
         } else scanning=false;
     }
     @Override protected void onDestroy() {
+        getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networks);
         generation++;
         io.shutdownNow();
         super.onDestroy();
     }
     @Override public void onBackPressed() {
-        if(topic!=null || jobs) { topic=null; jobs=false; load(null); }
+        if(writing)return;
+        if(editor!=null) { cancelEdit();return; }
+        if(topic!=null || jobs || inbox) { topic=null; jobs=false; inbox=false; load(null); }
         else finish();
     }
 
-    private void load(String qr) {
+    private void forget() {
+        ++generation;
+        writing=true;
+        screen("正在移除授權…");
+        io.execute(()->{
+            boolean cleared=prefs.edit().clear().commit();
+            try {
+                KeyStore store=KeyStore.getInstance("AndroidKeyStore");
+                store.load(null);
+                store.deleteEntry(ALIAS);
+            } catch(Exception e) { cleared=false; }
+            boolean ok=cleared;
+            runOnUiThread(()->{
+                writing=false;
+                shared=null;
+                topic=null; jobs=inbox=qr2=false;
+                if(!ok)Toast.makeText(this,"未能確認清除，請在 Mac 撤銷手機",Toast.LENGTH_LONG).show();
+                load(null);
+            });
+        });
+    }
+
+    private void compose() {
+        if(prefs.contains("pending")) { inbox=true; load(null); return; }
+        screen("快速記錄");
+        editor=new Capture(this,box,shared);
+        shared=null;
+    }
+
+    void cancelEdit() {
+        new AlertDialog.Builder(this).setMessage("捨棄尚未送出的內容？")
+                .setNegativeButton("繼續編輯",null).setPositiveButton("捨棄",(d,w)->{
+                    editor=null; load(null);
+                }).show();
+    }
+
+    private void pending(JSONObject item) {
+        text("尚未確認 · "+item.optString("title"),17);
+        text("請先核對下方清單。重送沿用原編號，不另開任務。",15);
+        button("以原編號重送",()->capture(item));
+        button("清除本機待確認項目",()->new AlertDialog.Builder(this)
+            .setMessage("清除此手機的待確認內容及重送編號？此操作無法取消主機已收到的工作。")
+            .setNegativeButton("取消",null).setPositiveButton("清除",(d,w)->{
+                prefs.edit().remove("pending").commit(); load(null);
+            }).show());
+    }
+
+    private void showInbox(JSONArray rows,JSONObject pendingItem) {
+        screen("收件匣");
+        button("重新整理",()->load(null));
+        button("回到對話清單",()->{inbox=false;load(null);});
+        if(pendingItem!=null)pending(pendingItem);
+        else button("快速記錄",this::compose);
+        if(rows.length()==0)text("目前沒有紀錄",17);
+        for(int i=0;i<rows.length();i++) {
+            JSONObject item=rows.optJSONObject(i);
+            if(item==null)continue;
+            button(item.optString("status")+" · "+item.optString("title"),()->{
+                screen(item.optString("title"));
+                text(item.optString("status")+" · v"+item.optInt("version")+" · "+item.optString("kind"),16);
+                button("回到收件匣",()->load(null));
+                if("DRAFT".equals(item.optString("status")) && pendingItem==null)
+                    button("送交主機批准",()->{
+                        try {
+                            JSONObject request=new JSONObject();
+                            for(String key:new String[]{"id","title","kind","body"})
+                                request.put(key,item.getString(key));
+                            capture(request.put("submit",true));
+                        } catch(JSONException e) { text("草稿格式不符，請重新整理",16); }
+                    });
+                text(item.optString("body"),17);
+                if(!item.isNull("result"))text(item.optString("result"),17);
+                text(item.optString("id"),14);
+            });
+        }
+    }
+
+    void capture(JSONObject item) {
+        if(writing)return;
+        if(item.optBoolean("submit")) {
+            new AlertDialog.Builder(this).setTitle("送交主機批准")
+                .setMessage(item.optString("title")+"\n"+item.optString("kind")+"\n\n只提交待批准內容，不自動執行或外送。")
+                .setNegativeButton("取消",null).setPositiveButton("確認送交",(d,w)->save(item)).show();
+        } else save(item);
+    }
+
+    private void save(JSONObject item) {
+        if(writing)return;
         int run=++generation;
+        writing=true;
+        io.execute(()->{
+            try {
+                String[] device=unseal("device").split(":");
+                if(device.length!=3 || !"MD2".equals(device[2]))throw new SecurityException();
+                String payload=item.toString();
+                if(prefs.contains("pending") && !unseal("pending").equals(payload))
+                    throw new IOException();
+                if(!prefs.edit().putString("pending",seal("pending",payload)).commit())throw new IOException();
+                JSONObject response=new JSONObject(post(device[0],"/capture",device[1],item));
+                if(!item.getString("id").equals(response.getString("id")))throw new IOException();
+                prefs.edit().remove("pending").commit();
+                runOnUiThread(()->{
+                    if(run!=generation)return;
+                    editor=null; inbox=true; writing=false;
+                    load(null);
+                });
+            } catch(Exception e) {
+                runOnUiThread(()->{
+                    if(run!=generation)return;
+                    writing=false;
+                    if(prefs.contains("pending")) {
+                        editor=null; inbox=true;
+                        load(null);
+                    } else Toast.makeText(this,"未儲存，請確認加密儲存空間",Toast.LENGTH_LONG).show();
+                });
+            }
+        });
+        screen("正在儲存…");
+    }
+
+    private void load(String qr) {
+        if(writing || editor!=null)return;
+        int run=++generation;
+        offline=false;
         if(qr==null && !prefs.contains("device")) {
             screen("連回你的 Mac");
             text("先連上私人通道，在 Mac 登入後按「配對手機」。掃一次，之後開啟就會接回。",17);
@@ -105,30 +274,39 @@ public final class Phone extends Activity {
         }
         screen(qr==null?"正在接回…":"配對中…");
         final String selected=topic;
-        final boolean showJobs=jobs;
+        final boolean showJobs=jobs, showBox=inbox || prefs.contains("pending");
         io.execute(()->{
             try {
-                String[] device;
                 if(qr!=null) {
-                    if(!qr.matches("MD1:[a-f0-9]{64}:[a-f0-9]{48}")) throw new IOException();
+                    if(!qr.matches("MD[12]:[a-f0-9]{64}:[a-f0-9]{48}")) throw new IOException();
                     String[] parts=qr.split(":");
                     String token=new JSONObject(post(parts[1],"/pair",parts[2],new JSONObject())).getString("device");
                     if(!token.matches("[a-f0-9]{64}")) throw new IOException();
-                    seal(parts[1]+":"+token);
+                    String encrypted=seal("device",parts[1]+":"+token+":"+parts[0]);
+                    if(!prefs.edit().putString("device",encrypted).commit())throw new IOException();
                 }
-                device=unseal().split(":");
-                JSONObject body=new JSONObject().put("op",showJobs?"jobs":selected==null?"topics":"history");
-                if(selected!=null) body.put("topic",selected);
+                String[] device=unseal("device").split(":");
+                boolean canWrite=device.length==3 && "MD2".equals(device[2]);
+                JSONObject body=new JSONObject().put("op",showBox?"inbox":showJobs?"jobs":selected==null?"topics":"history");
+                if(selected!=null && !showBox) body.put("topic",selected);
                 JSONArray rows=new JSONArray(post(device[0],"/read",device[1],body));
+                JSONObject pendingItem=prefs.contains("pending")?new JSONObject(unseal("pending")):null;
                 runOnUiThread(()->{
                     if(run!=generation)return;
                     scanning=false;
+                    qr2=canWrite;
+                    if(shared!=null && qr2 && pendingItem==null) { compose(); return; }
+                    if(showBox) { inbox=true; showInbox(rows,pendingItem);return; }
                     screen(showJobs?"工單與回執":selected==null?"最近對話":selected);
-                    text("已連線 · 唯讀",15);
+                    text(qr2?"已連線 · 任務由主機批准":"已連線 · 唯讀，掃描 QR 2 可啟用收件匣",15);
                     button("重新整理",()->load(null));
                     button(showJobs || selected!=null?"回到對話清單":"工單與回執",()->{
                         jobs=!showJobs && selected==null; topic=null; load(null);
                     });
+                    if(qr2 && selected==null && !showJobs) {
+                        button("快速記錄",this::compose);
+                        button("收件匣",()->{inbox=true;load(null);});
+                    }
                     if(rows.length()==0)text("目前沒有紀錄",17);
                     for(int i=0;i<rows.length();i++) {
                         JSONObject row=rows.optJSONObject(i);
@@ -149,8 +327,12 @@ public final class Phone extends Activity {
                 runOnUiThread(()->{
                     if(run!=generation)return;
                     scanning=false;
+                    offline=qr==null && e instanceof IOException && !(e instanceof SSLException);
                     screen(e instanceof SecurityException?"請重新掃碼":"無法連線");
-                    text("請確認 Mac 已登入、私人通道在線及配對碼有效。",17);
+                    if(e instanceof SSLException)text("Mac 憑證已更換或無法驗證。核對 Mac 後請重新掃碼。",17);
+                    else if(e instanceof SecurityException)text(qr!=null?"配對碼已使用或超過 60 秒，請在 Mac 取得新碼。":"手機授權已撤銷或失效。",17);
+                    else text("請確認 Mac 已登入和私人通道在線。",17);
+                    if(prefs.contains("pending"))text("已保留待確認項目，不會自動重送。",15);
                     if(prefs.contains("device"))button("重新連線",()->load(null));
                     options();
                 });
@@ -168,17 +350,18 @@ public final class Phone extends Activity {
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
         return g.generateKey();
     }
-    private void seal(String s) throws Exception {
+    private String seal(String slot,String s) throws Exception {
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.ENCRYPT_MODE,key());
-        String v=Base64.encodeToString(c.getIV(),Base64.NO_WRAP)+":"+
+        if(!slot.equals("device"))c.updateAAD(slot.getBytes("UTF-8"));
+        return Base64.encodeToString(c.getIV(),Base64.NO_WRAP)+":"+
                 Base64.encodeToString(c.doFinal(s.getBytes("UTF-8")),Base64.NO_WRAP);
-        if(!prefs.edit().putString("device",v).commit()) throw new IOException();
     }
-    private String unseal() throws Exception {
-        String[] parts=prefs.getString("device","").split(":");
+    private String unseal(String slot) throws Exception {
+        String[] parts=prefs.getString(slot,"").split(":");
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(parts[0],0)));
+        if(!slot.equals("device"))c.updateAAD(slot.getBytes("UTF-8"));
         return new String(c.doFinal(Base64.decode(parts[1],0)),"UTF-8");
     }
 

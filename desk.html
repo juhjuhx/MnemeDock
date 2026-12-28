@@ -1,0 +1,97 @@
+<dialog id="inboxDesk" aria-label="收件匣">
+<style>
+#inboxDesk{background:#12232b;color:#edf7f4;padding:20px;width:min(720px,92vw);max-height:88dvh;overflow:auto;border:1px solid #56777a;border-radius:16px;box-sizing:border-box}
+#inboxDesk::backdrop{background:#041017b0}
+#inboxDesk header,#inboxDesk footer{display:flex;position:static;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+#inboxDesk button,#inboxDesk select{min-height:42px;background:#213943;color:#f1f9fb;border-radius:9px;border:1px solid #496470;padding:7px 12px}
+#inboxDesk button.primary{background:#a1e9cb;color:#082c23}
+#inboxDesk textarea,#inboxDesk input{width:100%;box-sizing:border-box;margin:8px 0;background:#0d1d25;color:#f3fcff;border:1px solid #54737d;padding:10px;border-radius:8px}
+#inboxDesk textarea{min-height:145px;resize:vertical;line-height:1.55}
+#inboxDesk pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#inboxDesk button:focus-visible{outline:3px solid #f7c86e}
+#qrRows>button{display:block;width:100%;text-align:left;margin-top:8px}
+#qrStatus{color:#a1e9cb;font-size:14px}
+</style>
+<header><strong>收件匣</strong><button id="qrRefresh">重新整理</button><button id="qrNew">＋ 快速記錄</button><button id="qrClose">關閉</button></header>
+<div id="qrStatus" role="status"></div>
+<div id="qrRows"></div>
+</dialog>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id), dlg=$('inboxDesk'), rows=$('qrRows'), msg=$('qrStatus')
+ let active=false, page=0, epoch=0
+ const hostMode=typeof authenticated!=='undefined'
+ const kinds={note:'想法筆記',plan:'整理計畫',writing:'文件草稿',task:'本機待辦清單',research:'搜尋開源專案',review:'審查公開 PR'}
+ const open=document.createElement('button')
+ open.textContent='收件匣'
+ open.id='openInbox'
+ $('resume').after(open)
+ function add(tag,label=''){
+   const x=document.createElement(tag);x.textContent=label;rows.append(x);return x
+ }
+ function btn(name,fn,primary=false){
+   const b=add('button',name);if(primary)b.className='primary'
+   b.onclick=()=>{if(!active)fn()};return b
+ }
+ async function request(args,display){
+   if(active)return
+   const ticket=epoch
+   active=true;msg.textContent='處理中 · 中斷請先讀回原記錄'
+   try{
+     const result=await api('desk',args)
+     if(ticket===epoch){msg.textContent='';display(result)}
+   }catch{if(ticket===epoch)msg.textContent='請確認已登入、連線和版本。中斷時先重新整理，不會自動重送。'}
+   finally{active=false}
+ }
+ function list(){
+   request({action:'list',before:page},items=>{
+     rows.replaceChildren()
+     msg.textContent=items.length?'依建立順序顯示 · 點選查看版本及結果':'這一頁還沒有記錄'
+     for(const item of items)btn(item.status+' · '+item.title,()=>detail(item))
+     if(page)btn('上一頁',()=>{page-=20;list()})
+     if(items.length===20)btn('下一頁',()=>{page+=20;list()})
+   })
+ }
+ function detail(item){
+   rows.replaceChildren()
+   const {id,title,kind,body,status,result,version}=item
+   msg.textContent=status+' · v'+version+' · '+id
+   add('h3',title)
+   add('pre',body)
+   if(item.error)add('p',item.error)
+   if(version>1)btn('讀取上一版',()=>request({action:'get',id,version:version-1},detail))
+   const retry=['UNKNOWN','FAILED'].includes(status)
+   if(hostMode && (retry || ['PENDING','DRAFT'].includes(status))){
+     const scope=['research','review'].includes(kind)?'查詢內容將送至 GitHub，僅取公開資料':kind==='task'?'在本機整理文字，不派工':'標題與全文將經 Magpie 送至 openrouter/nvidia/nemotron-3.5-super-vl:free，最多 1800 輸出 token，計入供應商用量'
+     add('p',scope)
+     btn(retry?'確認另一次嘗試':'批准並執行一次',()=>{
+       if(confirm((retry?'前次結果不確定，可能已使用額度。仍要再執行一次？':'確認執行？')+' '+scope))
+          request({action:retry?'retry':'run',id,version,confirmed:true},detail)
+     },true)
+   }else if(!hostMode)add('p','外部操作只能在 Mac 的既有 Hub 模式核准。')
+   const editor=add('textarea');editor.value=result;editor.placeholder='結果或手動編輯的文件';editor.setAttribute('aria-label','文件內容')
+   btn('儲存文件新版本',()=>request({action:'save',id,version,result:editor.value},detail))
+   btn('下載 Markdown',()=>download('answer.md','# '+title+'\n\n'+editor.value))
+   btn('回到收件匣',list)
+ }
+ function compose(){
+   rows.replaceChildren();msg.textContent='儲存與送審都不會執行模型或派工。'
+   const kind=add('select');kind.setAttribute('aria-label','任務類型')
+   for(const [value,label] of Object.entries(kinds))kind.add(new Option(label,value))
+   const title=add('input');title.placeholder='標題';title.maxLength=100
+   const body=add('textarea');body.placeholder='想法、文件需求、搜尋詞或公開 GitHub PR 網址';body.maxLength=12000
+   const id=crypto.randomUUID().replaceAll('-','')
+   const send=submit=>{
+     if(!body.value.trim()){body.focus();return}
+     request({id,action:'capture',title:title.value.trim()||body.value.trim().slice(0,64),body:body.value,kind:kind.value,submit},detail)
+   }
+   btn('儲存草稿',()=>send(false));btn('送交主機批准',()=>send(true),true);body.focus()
+ }
+ open.onclick=()=>{dlg.showModal();page=0;list()}
+ $('qrNew').onclick=()=>{if(!active)compose()}
+ $('qrClose').onclick=()=>dlg.close()
+ $('qrRefresh').onclick=()=>{page=0;list()}
+ dlg.onclose=()=>{epoch++;rows.replaceChildren();msg.textContent=''}
+ $('key').addEventListener('input',()=>dlg.close())
+})()
+</script>

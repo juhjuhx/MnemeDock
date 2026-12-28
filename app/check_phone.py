@@ -106,11 +106,38 @@ def exercise(args,work,env):
             find('fixture-complete')
             find(job[0])
             print('Keystore reconnect, same ID, draft and synthetic receipt PASS',flush=True)
+            adb('shell','am','start','-W','-a','android.intent.action.SEND','-t','text/plain',
+                '--es','android.intent.extra.TEXT','CommunityBookExchange','-n',package+'/.Phone')
+            time.sleep(2)
+            find('送交主機批准',True)
+            find('確認送交',True)
+            time.sleep(3)
+            find('PENDING')
+            import local_host,sys
+            sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+            import inbox
+            host=local_host.Host(int(env['TEST_PORT']),work.resolve())
+            owner=host.owner()
+            book=inbox.Inbox(lambda obj:host.request(owner,'/api',inbox.pack(obj).encode(),'synthetic',read_only=True))
+            item,=book.list()
+            assert item['body']=='CommunityBookExchange' and item['status']=='PENDING'
+            print('Phone capture → Mac Hub PASS',flush=True)
+            if os.getenv('QR2_LIVE')=='1':
+                assert item['kind']=='note'
+                doc=book.admin(dict(action='run',id=item['id'],version=item['version'],confirmed=True),inbox.execute)
+                assert doc['status']=='DONE' and len(doc['result'])>30,doc['status']
+                find('重新整理',True)
+                time.sleep(2)
+                find('DONE',True)
+                find(doc['result'].strip()[:12])
+                print('Magpie free plan → Android readback PASS',flush=True)
+                find('回到收件匣',True)
+                time.sleep(2)
             (work/'revoke').touch()
             wait(lambda: not (work/'phone/device').exists(),12)
             find('重新整理',True)
             time.sleep(1)
-            find('無法連線')
+            find('手機授權已撤銷')
             print('Mac revocation PASS',flush=True)
             adb('uninstall',package)
         finally:

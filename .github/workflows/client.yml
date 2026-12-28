@@ -1,7 +1,9 @@
 name: Native client
 on:
   pull_request:
-    paths: ['app/**', '*.py', 'index.html', 'dock.svg', '.github/workflows/client.yml']
+  # Explicit fallback for repositories whose default branch has not registered dispatch.
+  push:
+    branches: ['ci/qr2/**']
   workflow_dispatch:
     inputs:
       sha:
@@ -19,33 +21,34 @@ jobs:
   smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    outputs:
-      targets: ${{ steps.plan.outputs.targets }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ env.SOURCE }}
           persist-credentials: false
-      - id: plan
+      - name: Verify candidate
         env:
           EXPECTED: ${{ inputs.sha }}
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$SOURCE"
-          targets='[{"os":"macos-15","target":"macos"},{"os":"ubuntu-24.04","target":"android"}]'
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            test "$EXPECTED" = "$SOURCE"
-            targets=$(echo "$targets" | jq -c '. + [{"os":"windows-2022","target":"windows"},{"os":"ubuntu-24.04","target":"linux"},{"os":"macos-26","target":"ios"}]')
-          fi
-          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then test "$EXPECTED" = "$SOURCE"; fi
       - run: python3 -m unittest -b test_app && python3 smoke.py --http-only
   packages:
     needs: smoke
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.smoke.outputs.targets) }}
+        include:
+          - {os: macos-15, target: macos}
+          - {os: ubuntu-24.04, target: android}
+          - {os: windows-2022, target: windows}
+          - {os: ubuntu-24.04, target: linux}
+          - {os: macos-26, target: ios}
+    env:
+      TARGET: ${{ matrix.target }}
+      PYTHONUTF8: '1'
     name: ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -70,57 +73,112 @@ jobs:
         run: choco install nsis --version=3.11 -y --no-progress
       - if: matrix.target == 'linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev
-      - shell: bash
-        env:
-          TARGET: ${{ matrix.target }}
-          PYTHONUTF8: '1'
+      - name: Build and verify manifest
+        shell: bash
         run: |
           set -eu
           uname -m
           test "$(git rev-parse HEAD)" = "$SOURCE"
           echo "$GITHUB_RUN_ID $GITHUB_JOB $SOURCE $TARGET"
           python app/build.py "$TARGET"
-          echo "build_exit=0"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          python tools/ci_native.py build
+          python tools/ci_native.py package
+      - id: package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: MnemeDock-${{ matrix.target }}-${{ env.SOURCE }}
           path: dist/
           if-no-files-found: error
           retention-days: 14
-      - if: matrix.target == 'macos'
-        run: python app/build.py verify
-      - if: matrix.target == 'ios'
+      - name: Install and launch macOS package, test isolated login and stop
+        if: matrix.target == 'macos'
+        run: |
+          set -eu
+          ditto -xk dist/*.app.zip "$RUNNER_TEMP/installed"
+          app="$RUNNER_TEMP/installed/MnemeDock.app"
+          codesign --verify --deep --strict "$app"
+          test "$(cat "$app/Contents/Resources/host/REVISION")" = "$SOURCE"
+          python tools/ci_native.py install
+          open -n "$app"
+          swift tools/ci_mac.swift "$app"
+          python tools/ci_native.py launch
+          # Same source, separate QA executable operating an empty, temporary Hub.
+          python app/build.py verify
+          python tools/ci_native.py smoke
+          python -c 'import shutil,sys; shutil.rmtree(sys.argv[1])' "$app"
+          test ! -e "$app"
+          python tools/ci_native.py remove
+      - name: Install, launch and relaunch iOS Simulator
+        if: matrix.target == 'ios'
         run: |
           set -eu
           device=$(xcrun simctl list devices available -j | python3 -c 'import sys,json;print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
-          echo "iOS arm64 simulator $device"
-          ditto -xk dist/*.zip "$RUNNER_TEMP/client"
+          id=io.github.juhjuhx.mnemedock.internalqa
+          ditto -xk dist/*simulator.app.zip "$RUNNER_TEMP/client"
           xcrun simctl bootstatus "$device" -b
+          trap 'xcrun simctl shutdown "$device" || true' EXIT
           xcrun simctl install "$device" "$RUNNER_TEMP/client/MnemeDock.app"
-          xcrun simctl launch "$device" io.github.juhjuhx.mnemedock.internalqa
-          sleep 4
-          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/ios.png"
-          xcrun simctl terminate "$device" io.github.juhjuhx.mnemedock.internalqa
-      - if: matrix.target == 'linux'
+          xcrun simctl get_app_container "$device" "$id" app
+          python tools/ci_native.py install
+          xcrun simctl launch "$device" "$id"
+          sleep 5
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/evidence/ios.png"
+          xcrun simctl terminate "$device" "$id"
+          python tools/ci_native.py launch
+          xcrun simctl launch "$device" "$id"
+          sleep 5
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/evidence/ios-reopen.png"
+          xcrun simctl terminate "$device" "$id"
+          test -s "$RUNNER_TEMP/evidence/ios-reopen.png"
+          python tools/ci_native.py smoke
+          xcrun simctl uninstall "$device" "$id"
+          if xcrun simctl get_app_container "$device" "$id" app 2>/dev/null; then exit 1; fi
+          python tools/ci_native.py remove
+      - name: Install DEB, render pairing form in WebKitGTK and remove
+        if: matrix.target == 'linux'
         run: |
+          set -eu
           sudo apt-get install -y xvfb xauth
           sudo dpkg -i dist/*.deb
-          xvfb-run -a bash -ec 'mnemedock-qa & pid=$!; sleep 5; kill -0 "$pid"; kill "$pid"'
+          test -x /usr/bin/mnemedock-qa
+          python tools/ci_native.py install
+          export MNEMEDOCK_CI_SMOKE=1
+          set -o pipefail
+          timeout 60 xvfb-run -a mnemedock-qa | tee "$RUNNER_TEMP/evidence/linux.log"
+          python tools/ci_native.py launch
+          grep -Fx "MnemeDock QA Ready" "$RUNNER_TEMP/evidence/linux.log"
+          python tools/ci_native.py smoke
           sudo dpkg -r mnemedock-qa
-      - if: matrix.target == 'windows'
+          test ! -e /usr/bin/mnemedock-qa
+          python tools/ci_native.py remove
+      - name: Install EXE, render pairing twice in WebView2 and remove
+        if: matrix.target == 'windows'
         shell: pwsh
         run: |
           $setup = (Get-Item dist/*.exe).FullName
           $dir = "$env:LOCALAPPDATA\Programs\MnemeDockQA"
           if ((Start-Process $setup -ArgumentList '/S' -Wait -PassThru).ExitCode) { throw 'install' }
+          if (!(Test-Path "$dir\MnemeDock.exe")) { throw 'missing binary' }
+          python tools/ci_native.py install
+          $env:MNEMEDOCK_CI_SMOKE = '1'
           1..2 | ForEach-Object {
             $app = Start-Process "$dir\MnemeDock.exe" -PassThru
-            Start-Sleep 5
-            if ($app.HasExited -or !$app.CloseMainWindow() -or !$app.WaitForExit(10000)) { throw 'launch' }
+            for ($attempt=0; $attempt -lt 60; $attempt++) {
+              Start-Sleep -Milliseconds 500
+              $app.Refresh()
+              if ($app.HasExited) { throw 'early exit' }
+              if ($app.MainWindowTitle -eq 'MnemeDock QA Ready') { break }
+            }
+            if ($app.MainWindowTitle -ne 'MnemeDock QA Ready') { throw 'pairing form not rendered' }
+            if (!$app.CloseMainWindow() -or !$app.WaitForExit(10000) -or $app.ExitCode) { throw 'close' }
+            if ($_ -eq 1) { python tools/ci_native.py launch }
           }
-          Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
+          python tools/ci_native.py smoke
+          if ((Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -PassThru -Wait).ExitCode) { throw 'uninstaller' }
           if (Test-Path "$dir\MnemeDock.exe") { throw 'remove' }
-      - if: matrix.target == 'android' && github.event_name == 'workflow_dispatch'
+          python tools/ci_native.py remove
+      - name: Install APK, launch and reopen Android Emulator
+        if: matrix.target == 'android'
         run: |
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
@@ -145,14 +203,38 @@ jobs:
           trap 'adb emu kill || true' EXIT
           timeout 300 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; do kill -0 "$EMU_PID" || exit 1; sleep 3; done'
           adb shell input keyevent 82
+          id=io.github.juhjuhx.mnemedock.internalqa
           adb install dist/*.apk
-          adb shell am start -W -n io.github.juhjuhx.mnemedock.internalqa/.Phone
+          adb shell pm path "$id" | grep '^package:'
+          python tools/ci_native.py install
+          adb shell am start -W -n "$id/.Phone"
           sleep 4
-          adb shell pidof io.github.juhjuhx.mnemedock.internalqa
-          adb exec-out screencap -p > "$RUNNER_TEMP/android.png"
-      - if: matrix.target == 'ios' || (matrix.target == 'android' && github.event_name == 'workflow_dispatch')
+          adb shell pidof "$id"
+          python tools/ci_native.py launch
+          adb shell am force-stop "$id"
+          adb shell am start -W -n "$id/.Phone"
+          sleep 4
+          adb shell pidof "$id"
+          # FLAG_SECURE means screenshots are black. Inspect only the clean pairing page.
+          adb shell uiautomator dump /sdcard/home.xml
+          adb exec-out cat /sdcard/home.xml > "$RUNNER_TEMP/evidence/android-home.xml"
+          grep -q "MnemeDock" "$RUNNER_TEMP/evidence/android-home.xml"
+          python tools/ci_native.py smoke
+          adb uninstall "$id"
+          if adb shell pm path "$id" | grep -q '^package:'; then exit 1; fi
+          python tools/ci_native.py remove
+      - name: Record exact-source outcomes
+        if: always()
+        shell: bash
+        env:
+          JOB_STATUS: ${{ job.status }}
+          ARTIFACT_URL: ${{ steps.package.outputs.artifact-url }}
+        run: python tools/ci_native.py summary
+      - name: Retain receipts even on failure
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: screen-${{ matrix.target }}-${{ env.SOURCE }}
-          path: ${{ runner.temp }}/${{ matrix.target }}.png
+          name: evidence-${{ matrix.target }}-${{ env.SOURCE }}
+          path: ${{ runner.temp }}/evidence/
+          if-no-files-found: error
           retention-days: 14

@@ -25,7 +25,10 @@ public final class Scan extends Activity implements SurfaceHolder.Callback {
     }
     @Override public void onRequestPermissionsResult(int r,String[] names,int[] grants){
         super.onRequestPermissionsResult(r,names,grants);
-        if(grants.length==0 || grants[0]!=0)finish();
+        if(grants.length==0 || grants[0]!=0){
+            Toast.makeText(this,"需允許使用相機才能掃碼",Toast.LENGTH_LONG).show();
+            finish();
+        }
         else start();
     }
     @Override public void surfaceCreated(SurfaceHolder s){surface=s;start();}
@@ -54,7 +57,7 @@ public final class Scan extends Activity implements SurfaceHolder.Callback {
                     java.util.Map<DecodeHintType,Object> hints=new java.util.EnumMap<>(DecodeHintType.class);
                     hints.put(DecodeHintType.TRY_HARDER,Boolean.TRUE);
                     String qr=new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(src)),hints).getText();
-                    if(qr.matches("MD1:[a-f0-9]{64}:[a-f0-9]{48}")){
+                    if(qr.matches("MD[12]:[a-f0-9]{64}:[a-f0-9]{48}")){
                         setResult(RESULT_OK,new Intent().putExtra("qr",qr));
                         finish();
                     }

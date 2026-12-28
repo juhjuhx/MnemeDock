@@ -38,11 +38,15 @@ class Client : Form {
             a.Cancel=true;
             if (a.Uri==Root+"disconnect") BeginInvoke((Action)Home);
         };
-        core.NavigationCompleted+=(s,a)=>{
+        core.NavigationCompleted+=async (s,a)=>{
             if (!a.IsSuccess && paired!=null && a.WebErrorStatus!=CoreWebView2WebErrorStatus.OperationCanceled) {
                 Text="MnemeDock · 連線失敗，請檢查隧道";
                 Home();
             } else if (a.IsSuccess && paired!=null) Text="MnemeDock QA";
+            else if (a.IsSuccess && Environment.GetEnvironmentVariable("MNEMEDOCK_CI_SMOKE")=="1") {
+                var ready = await core.ExecuteScriptAsync("Boolean(document.querySelector('#pair'))");
+                if (ready=="true" && !IsDisposed) Text="MnemeDock QA Ready";
+            }
         };
         Home();
     }
