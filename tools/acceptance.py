@@ -21,8 +21,8 @@ if args.output and args.output.resolve().is_relative_to(ROOT):
 sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
 print(sha,flush=True)
 with tempfile.TemporaryDirectory() as home:
-    env=dict(os.environ,DOCK_HOME=home,DOCK_AGENT='offline',DOCK_API_BASE='http://127.0.0.1:1/v1')
-    for key in ('OPENAI_API_KEY','MAGPIE_API_KEY','DOCK_API_KEY','DOCK_ALLOW_REVIEW','QR2_LIVE','TEST_PHONE'):
+    env=dict(os.environ,DOCK_HOME=home,DOCK_API_BASE='http://127.0.0.1:1/v1')
+    for key in ('DOCK_AGENT','OPENAI_API_KEY','MAGPIE_API_KEY','DOCK_API_KEY','DOCK_ALLOW_REVIEW','QR2_LIVE','TEST_PHONE'):
         env.pop(key,None)
 
     def run(*params,**extra):

@@ -3,6 +3,33 @@ import http.client
 import json
 import re
 import secrets
+import os
+from pathlib import Path
+from contextlib import contextmanager
+import tempfile
+
+
+@contextmanager
+def exclusive(key):
+    checked(isinstance(key,str) and re.fullmatch('[a-f0-9]{32}',key))
+    # Only the Mac adapter can run external work. Never unlink a live lock.
+    if os.name!='posix':
+        yield
+        return
+    import fcntl
+    root=Path(tempfile.gettempdir())/('mneme-inbox-'+str(os.getuid()))
+    root.mkdir(mode=0o700,exist_ok=True)
+    checked(not root.is_symlink() and root.stat().st_uid==os.getuid() and not root.stat().st_mode & 0o077)
+    fd=os.open(root/key,os.O_NOFOLLOW|os.O_CREAT|os.O_RDWR,0o600)
+    try:
+        try:
+            fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError('busy') from None
+        yield
+    finally:
+        os.close(fd)
+
 
 MODEL='openrouter/nvidia/nemotron-3.5-super-vl:free'
 KINDS=('note','task','plan','writing','research','review')
@@ -38,9 +65,17 @@ class Inbox:
             raise PermissionError()
         return r
 
-    def index(self):
+    def pages(self):
         row=self.call(INDEX)
-        return row['version'],json.loads(row['body'] or '[]')
+        while True:
+            data=json.loads(row['body'] or '[]')
+            if isinstance(data,list):  # original flat index
+                yield row['version'],data,None
+                return
+            previous=data['previous']
+            checked(type(previous) is int and 0<previous<row['version'])
+            yield row['version'],data['keys'],previous
+            row=self.call(INDEX,restore=previous)
 
     def get(self,key,version=None):
         checked(isinstance(key,str) and re.fullmatch('[a-f0-9]{32}',key))
@@ -58,8 +93,13 @@ class Inbox:
 
     def list(self,before=0):
         checked(type(before) is int and before>=0)
-        keys=self.index()[1]
-        return [self.get(key) for key in keys[before:before+20]]
+        found=[]
+        for _,keys,_ in self.pages():
+            found.extend(keys[before:before+20-len(found)])
+            if len(found)==20:
+                break
+            before=max(0,before-len(keys))
+        return [self.get(key) for key in found]
 
     def put(self,item):
         data=dict(item)
@@ -95,16 +135,23 @@ class Inbox:
             raise ValueError('concurrent updates')
         # Publish only after durable data. A replay also repairs interrupted indexing.
         for _ in range(8):
-            version,keys=self.index()
-            if key in keys:
+            pages=self.pages()
+            version,keys,previous=next(pages)
+            if key in keys or any(key in older for _,older,_ in pages):
                 return item
-            value=pack([key]+keys)
-            checked(len(value)<=30000)
+            value=pack([key]+keys if not previous else dict(previous=previous,keys=[key]+keys))
+            if len(value)>30000:
+                # Pin an immutable revision when this page fills.
+                value=pack(dict(previous=version,keys=[key]))
             if self.call(INDEX,body=value,version=version).get('version')==version+1:
                 return item
         raise ValueError('busy')
 
     def admin(self,obj,run):
+        with exclusive(obj['id']):
+            return self._admin(obj,run)
+
+    def _admin(self,obj,run):
         item=self.get(obj['id'])
         checked(item and item['version']==obj['version'])
         action=obj['action']
@@ -147,6 +194,13 @@ def execute(item):
     prompt=instruction+'。繁體中文 Markdown，不超過 500 字。\n'+item['title']+'\n'+item['body']
     conn=http.client.HTTPConnection('127.0.0.1',3425,timeout=90)
     try:
+        conn.request('GET','/v1/models')
+        catalog=conn.getresponse()
+        if catalog.status in (401,429): raise RuntimeError(str(catalog.status))
+        if catalog.status!=200: raise RuntimeError('DISABLED')
+        available=json.loads(catalog.read(2000000)).get('data',[])
+        if not any(row.get('id')==MODEL for row in available):
+            raise RuntimeError('DISABLED')
         req=dict(model=MODEL,messages=[dict(role='user',content=prompt)],max_tokens=1800,stream=False)
         conn.request('POST','/v1/chat/completions',pack(req).encode(),{'Content-Type':'application/json'})
         res=conn.getresponse()
