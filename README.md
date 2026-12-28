@@ -6,7 +6,13 @@
 
 **MnemeDock 是個人的跨裝置工作台，不是雲端同步服務。** 在電腦上討論、在手機上接回對話、建立工單，由主機確認才派給執行器。兩端看同一張工單和回執，不把資料庫或模型憑證搬到手機。主機必須開機且能從私網連到；沒有自動切換模型或追加付費。
 
-### P0 · Mac 連回原主機
+### Android 掃一次，之後開啟就能讀回
+
+[下載預發行測試包](https://github.com/juhjuhx/MnemeDock/releases) · [第一次設定和撤銷](docs/手機掃碼.md)
+
+先設定私人通道。Mac 登入既有 Hub 後按「配對手機」，Android 在 App 內掃一次。下次點 Widget 可重新開啟隧道和 App。不需要輸入 PID。手機唯讀，不會自動派工或呼叫模型。
+
+### Mac 連回原主機
 
 [下載、建置與實機試用](docs/LOCAL-TRIAL.md) · [建置核驗](BUILD_REPORT.md) · [裝置紀錄](DEVICE_TEST_REPORT.md) · [發行限制](RELEASE_CHECKLIST.md)
 

@@ -32,7 +32,9 @@ import UIKit
         super.init()
         view.navigationDelegate = self
         view.uiDelegate = self
+        #if !EXISTING_TEST
         home()
+        #endif
     }
     func home(_ notice: String = "") {
         #if os(macOS)
@@ -92,7 +94,7 @@ import UIKit
         }
         #if QA
         #if EXISTING_TEST
-        if existing != nil { verifyExisting() }
+        if existing != nil, webView.url?.absoluteString == paired { verifyExisting() }
         #else
         if !paired.isEmpty { verify() } else { Mac.delegate.ready = true; Mac.delegate.pair() }
         #endif
@@ -132,8 +134,8 @@ import UIKit
         NSApp.mainMenu = menu
         let content = window.contentView!
         window.title = "MnemeDock · QA 19435 ／ 既有 Hub 8435"
-        window.minSize = NSSize(width:780,height:550)
-        for (i,title) in ["啟動隔離 Hub","主機狀態","停止隔離 Hub","斷線／配對","連線既有 Hub"].enumerated() {
+        window.minSize = NSSize(width:1030,height:550)
+        for (i,title) in ["啟動隔離 Hub","主機狀態","停止隔離 Hub","斷線／配對","連線既有 Hub","配對手機","撤銷手機"].enumerated() {
             let b = NSButton(title:title,target:self,action:#selector(click(_:)))
             b.tag = i
             b.frame = NSRect(x:10+i*145,y:722,width:140,height:32)
@@ -152,6 +154,7 @@ import UIKit
         window.center()
         window.makeKeyAndOrderFront(nil)
         #if QA
+        NSApp.activate(ignoringOtherApps:true)
         #if EXISTING_TEST
         Task {
             do {
@@ -160,7 +163,7 @@ import UIKit
                 client.openExisting(host)
             } catch { print("preflight",error); exit(7) }
         }
-        DispatchQueue.main.asyncAfter(deadline:.now()+55) { exit(8) }
+        DispatchQueue.main.asyncAfter(deadline:.now()+(ProcessInfo.processInfo.environment["TEST_PHONE"]=="1" ? 200 : 55)) { exit(8) }
         #else
         print("QA window ready")
         run("start")
@@ -172,6 +175,7 @@ import UIKit
     }
     @objc func click(_ button:NSButton) {
         if busy { return }
+        if button.tag>=5 { client.gateway.phone.action(button.tag==6); return }
         if button.tag == 3 { client.home(); login.stringValue = ""; status.stringValue = "已斷線"; return }
         if button.tag == 4 { chooseExisting(); return }
         guard client.existing == nil else {

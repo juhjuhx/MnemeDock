@@ -89,7 +89,10 @@ struct ExistingHost {
         let authenticated=false
         const badge=document.querySelector('#authState')
         const resetClient=()=>{authenticated=false;badge.textContent='未驗證 · 請載入對話'}
-        document.querySelector('#key').addEventListener('input',resetClient)
+        document.querySelector('#key').addEventListener('input',()=>{
+          resetClient()
+          transportFetch('mneme://local/lock',{credentials:'omit'}).catch(()=>{})
+        })
         window.fetch=async(path,options)=>{
           const key=document.querySelector('#key').value
           if(path!=='/api'||options?.method!=='POST'||!key||options.headers.Authorization!==key){
@@ -125,6 +128,7 @@ struct ExistingHost {
     let job:WKURLSchemeTask
     let url:URL
     private var prefix = Data()
+    private(set) var status = 0
     private(set) var started = false
     init(_ job:WKURLSchemeTask, _ url:URL) { self.job=job; self.url=url }
 
@@ -139,6 +143,7 @@ struct ExistingHost {
         guard parts.count==2, let code=Int(parts[0]) else { throw ExistingHost.Failure.unsupported }
         let headers=["Access-Control-Allow-Origin":String(ExistingHost.root.dropLast()),
                      "Cache-Control":"no-store","Content-Type":String(parts[1])]
+        status=code
         started=true
         job.didReceive(HTTPURLResponse(url:url,statusCode:code,httpVersion:nil,headerFields:headers)!)
         if split+1<prefix.count { job.didReceive(prefix.dropFirst(split+1)) }
@@ -147,8 +152,10 @@ struct ExistingHost {
 }
 
 @MainActor final class LocalAPI:NSObject, WKURLSchemeHandler {
+    let phone=Phone()
     var identity:ExistingHost.Identity? {
         didSet {
+            phone.stop()
             for task in pending.values { task.cancel() }
             pending.removeAll()
         }
@@ -167,7 +174,10 @@ struct ExistingHost {
             defer { if !Task.isCancelled { pending[id] = nil } }
             do {
                 let response = LocalResponse(job,url)
-                if url.absoluteString=="mneme://local/check", request.httpMethod=="GET" {
+                if url.absoluteString=="mneme://local/lock", request.httpMethod=="GET" {
+                    phone.stop()
+                    try response.accept(Data("200 text/plain\nok".utf8))
+                } else if url.absoluteString=="mneme://local/check", request.httpMethod=="GET" {
                     guard try await ExistingHost.probe().identity==identity else { throw ExistingHost.Failure.listener }
                     try Task.checkCancellation()
                     try response.accept(Data("200 text/plain\nok".utf8))
@@ -181,12 +191,20 @@ struct ExistingHost {
                         guard self.pending[id] != nil, self.identity==identity else { throw CancellationError() }
                         try response.accept(chunk)
                     }
+                    try Task.checkCancellation()
+                    if response.status==403 { phone.stop() }
+                    if response.status==200, let json=try JSONSerialization.jsonObject(with:Data(args[1].utf8)) as? [String:Any],
+                       json["op"] as? String=="models" {
+                        do { try phone.login(args[0],identity) }
+                        catch { Mac.delegate.status.stringValue="手機通道不可用" }
+                    }
                 }
                 try Task.checkCancellation()
                 guard response.started else { throw ExistingHost.Failure.listener }
                 job.didFinish()
             } catch {
                 if !Task.isCancelled {
+                    phone.stop()
                     job.didFailWithError(URLError(.cannotConnectToHost))
                     Mac.delegate.status.stringValue = "主機驗證或連線中斷 · 請斷線重配，先讀回再操作"
                 }
@@ -234,14 +252,10 @@ extension Mac {
                 guard client.paired.isEmpty, window.isVisible else { return }
                 let alert = NSAlert()
                 alert.messageText = "核准既有 Hub · \(host.version)"
-                alert.informativeText = "127.0.0.1:8435 · \(host.transport) · PID \(host.pid)\n請從可信終端核對監聽 PID。已比對本機路徑、啟動參數、原始碼、首頁及未登入 API。舊版無簽章握手，拒絕 SSH。\n將使用原主機的資料與模型權限。App 不會啟停它。"
-                let input = NSTextField(frame:NSRect(x:0,y:0,width:280,height:25))
-                input.placeholderString = "輸入已核准的監聽 PID"
-                alert.accessoryView = input
+                alert.informativeText = "127.0.0.1:8435 · \(host.transport) · PID \(host.pid)\n請確認這是你使用的部署目錄。已比對本機路徑、啟動參數、原始碼、首頁及未登入 API。舊版無簽章握手，拒絕 SSH。\n將使用原主機的資料與模型權限。App 不會啟停它。"
                 alert.addButton(withTitle:"取消")
                 alert.addButton(withTitle:"使用既有 Hub")
-                guard await alert.beginSheetModal(for:window) == .alertSecondButtonReturn,
-                      input.stringValue == String(host.pid) else {
+                guard await alert.beginSheetModal(for:window) == .alertSecondButtonReturn else {
                     status.stringValue = "未核准，沒有連線"; return
                 }
                 let fresh = try await ExistingHost.probe()

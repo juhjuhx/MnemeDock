@@ -53,6 +53,7 @@ def mac(tmp, output, qa):
     (host/'REVISION').write_text(SHA)
     shutil.copy(APP/'connect.html',res)
     shutil.copy(APP/'local_host.py',res)
+    shutil.copy(APP/'phone.py',res)
     shutil.copy('LICENSE',res)
     icons = tmp/'dock.iconset'
     icons.mkdir()
@@ -67,7 +68,7 @@ def mac(tmp, output, qa):
             CFBundlePackageType='APPL',CFBundleExecutable='MnemeDock',CFBundleName='MnemeDock',
             NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True),NSHighResolutionCapable=True),f)
     run('swiftc','-target','arm64-apple-macos13','-parse-as-library',
-        *(['-D','QA','-Onone'] if qa else ['-O']),APP/'Client.swift',APP/'Existing.swift',APP/'Verify.swift','-o',exe)
+        *(['-D','QA','-Onone'] if qa else ['-O']),APP/'Client.swift',APP/'Existing.swift',APP/'Phone.swift',APP/'Verify.swift','-o',exe)
     run('codesign','-s','-','--force',app)
     run('codesign','--verify','--strict',app)
     if qa:
@@ -92,11 +93,20 @@ def android(tmp, output):
     assets.mkdir()
     shutil.copy('LICENSE',assets)
     shutil.copy(APP/'connect.html',assets)
+    import urllib.request
+    zxing = tmp/'core.jar'
+    if os.getenv('ZXING_JAR'):
+        shutil.copy(os.environ['ZXING_JAR'],zxing)
+    else:
+        urllib.request.urlretrieve('https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar',zxing)
+    if hashlib.sha256(zxing.read_bytes()).hexdigest()!='8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82':
+        sys.exit('ZXing 3.5.3 digest mismatch')
+    shutil.copy(src/'LICENSE-ZXing',assets)
     raw = tmp/'raw.apk'
     run(bt/'aapt','package','-f','-M',src/'AndroidManifest.xml','-S',src/'res',
         '-A',assets,'-I',jar,'-F',raw)
-    run('javac','--release','11','-encoding','UTF-8','-cp',jar,'-d',tmp,src/'Client.java')
-    run(bt/'d8','--release','--min-api','28','--lib',jar,'--output',tmp,*tmp.rglob('*.class'))
+    run('javac','--release','11','-encoding','UTF-8','-cp',os.pathsep.join(map(str,[jar,zxing])),'-d',tmp,*src.glob('*.java'))
+    run(bt/'d8','--release','--min-api','28','--lib',jar,'--output',tmp,zxing,*tmp.rglob('*.class'))
     with zipfile.ZipFile(raw,'a') as z:
         z.write(tmp/'classes.dex','classes.dex')
     aligned = tmp/'aligned.apk'

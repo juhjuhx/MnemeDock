@@ -48,6 +48,8 @@ def verify():
             if kwargs.get('timeout')!=90:
                 return original(*args,**kwargs)
             for sha in ['1a9c9e483c5f25191253af6a788a062e11919ba2','104757caa266d0d66f6473255d2b14a2b5ee9858']:
+                phone=os.getenv('TEST_PHONE')=='1'
+                if phone and sha.startswith('1a9'): continue
                 work=root/sha
                 work.mkdir()
                 files=subprocess.check_output(['git','ls-tree','--name-only',sha],text=True)
@@ -61,6 +63,10 @@ def verify():
                                       stdout=subprocess.PIPE,text=True) as proc:
                     try:
                         port=int(proc.stdout.readline())
+                        if phone:
+                            from check_phone import exercise
+                            exercise(args,work,dict(env,TEST_PORT=str(port),TEST_REV=sha[:8],TEST_PHONE='1'))
+                            return
                         subprocess.run(args,env=dict(env,TEST_PORT=str(port),TEST_REV=sha[:8],
                                                      TEST_EVIDENCE=os.getenv("TEST_EVIDENCE","")),check=True,timeout=65)
                         guard=local_host.Host(port,work.resolve())

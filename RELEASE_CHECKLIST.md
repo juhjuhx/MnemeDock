@@ -13,3 +13,7 @@
 - [ ] Owner Release Gate 明確批准。
 
 未過閘門不得合併、替換服務、宣稱可商用或發行。回退只換 QA App，保留原主機與資料。若需重建，依 BUILD_REPORT.md 與交接 manifest 核對版本。
+
+## QR 技術預覽
+
+Owner 已指定透過 GitHub Release 提供預發行測試包。僅上傳已核對的 macOS 內測 ZIP、Android 測試 APK、版本摘要、隧道捷徑與雜湊。禁止上傳本機目錄、實機 QR、配對狀態、私鑰、資料庫與日誌。不變更 main，不作正式簽署、公證或上架。原有正式發行條件不變。

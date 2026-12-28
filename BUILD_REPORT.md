@@ -26,3 +26,20 @@ git diff --check
 ```
 
 同版 Swift 與 WebKit 測試已在 M1 通過。實際命令、退出碼、雜湊及資料隔離範圍見該次交接包。ZIP 時間、建置工具與 QA 簽章會影響重建位元組。
+
+## QR 預發行驗收
+
+Mac 使用 Python.org 3.14 與 macOS Swift 工具鏈。Android 使用 JDK 17、API 35、build-tools 35.0.0。建置程式從 Maven Central 取得 ZXing Core 3.5.3 並校驗 SHA-256，也可將 ZXING_JAR 指向本機同版 jar。金鑰為一次性內測簽章。勿上傳本機測試目錄或手機授權資料。
+
+```sh
+python3 -m unittest -b test_phone test_local_host
+python3 app/build.py android
+```
+
+Mac 跨端整合測試另需 OpenCV、Android Emulator 與 API 33 default arm64-v8a 映像。將 ANDROID_SDK_ROOT 指向包含該映像的 SDK，讓 adb 可從 PATH 呼叫，確認 19436 和模擬器 5580 空閒。使用新建的暫存 AVD，內部以 adb reverse 替代私網。測試用 QR 僅在一次性合成目錄內產生。執行前請確定 TEST_APK 是自己剛建好的測試 APK。
+
+```sh
+TEST_PHONE=1 TEST_APK="$PWD/你的測試包.apk" python3 app/check_existing.py
+```
+
+這項檢查會執行原生掃碼、Keystore 重開、既有工單及合成回執讀取、撤銷與解除安裝。正常模式的附件測試仍須另跑。Android 讀取頁與掃描畫面阻擋螢幕截取，測試從合成 UI 比對欄位。

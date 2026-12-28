@@ -72,7 +72,7 @@ class Host:
         require(hashlib.sha256(page.read_bytes()).hexdigest()==BUILDS[revision][1])
         return dict(pid=int(pid),started=stamp,command=command,cwd=str(self.root),revision=revision)
 
-    def request(self, identity, path, body=None, key=None):
+    def request(self, identity, path, body=None, key=None, read_only=False):
         conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
         try:
             conn.connect()
@@ -100,6 +100,11 @@ class Host:
                 require(response.status==403 and kind=='text/html')
                 return
             require(response.status!=200 or kind in ('application/json','application/x-ndjson'))
+            if read_only:
+                require(response.status==200 and kind=='application/json')
+                data=response.read(8000001)
+                require(len(data)<=8000000 and self.owner()==identity)
+                return json.loads(data)
             print(response.status,kind,flush=True)
             while chunk := response.read1(65536):
                 sys.stdout.buffer.write(chunk)

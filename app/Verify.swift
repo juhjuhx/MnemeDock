@@ -168,30 +168,50 @@ extension Client {
             topic.value='test'
             await resume()
             if(!authenticated || !out.textContent.includes('synthetic'))return 'history'
-            const wait=async f=>{
-                for(let n=0;n<100;n++){if(f())return;await new Promise(r=>setTimeout(r,50))}
-                throw Error('timeout')
+            if(!phone){
+                const wait=async f=>{
+                    for(let n=0;n<100;n++){if(f())return;await new Promise(r=>setTimeout(r,50))}
+                    throw Error('timeout')
+                }
+                for(let i=1;i<=2;i++){
+                    window.pickNext=true
+                    await wait(()=>window.pickerCount===i)
+                    if(i===1 && file.files.length)return 'cancel'
+                }
+                await wait(()=>file.files.length===1)
+                if(!(await attachment(file.files[0])).suffix.endsWith('QA'))return 'bytes'
+                el('#remove').click()
+                download('answer.md','驗收')
+                await wait(()=>window.exportOK)
             }
-            for(let i=1;i<=2;i++){
-                window.pickNext=true
-                await wait(()=>window.pickerCount===i)
-                if(i===1 && file.files.length)return 'cancel'
-            }
-            await wait(()=>file.files.length===1)
-            if(!(await attachment(file.files[0])).suffix.endsWith('QA'))return 'bytes'
-            el('#remove').click()
-            download('answer.md','驗收')
-            await wait(()=>window.exportOK)
             const a=await api('draft',{repo:'sample/project',sha:'a'.repeat(40),goal:'synthetic only'})
             const list=await api('jobs')
             if(!a.id || list.length!==1 || list[0].id!==a.id || list[0].state!=='DRAFT')return 'draft'
             el('#key').value=''
             resetClient()
             return 'PASS'
-            """,arguments:["expected":String(ExistingHost.root.dropLast())],in:nil,in:.page) { result in
+            """,arguments:["expected":String(ExistingHost.root.dropLast()),"phone":ProcessInfo.processInfo.environment["TEST_PHONE"]=="1"],in:nil,in:.page) { result in
                 clicks.cancel()
                 if case let .success(value) = result, value as? String == "PASS" {
-                    print("Attachment cancel, selection, download, origin, rejection, login, history, draft and readback PASS")
+                    print("Origin, rejection, login, history, draft and readback PASS")
+                    if ProcessInfo.processInfo.environment["TEST_PHONE"]=="1" {
+                        self.gateway.phone.action(false)
+                        let signal=Mac.delegate.qaFolder!.appendingPathComponent("revoke")
+                        DispatchQueue.global(qos:.userInitiated).async {
+                            for _ in 0..<800 {
+                                if FileManager.default.fileExists(atPath:signal.path) {
+                                    DispatchQueue.main.async {
+                                        print("Request Mac revocation")
+                                        self.gateway.phone.action(true)
+                                    }
+                                    return
+                                }
+                                Thread.sleep(forTimeInterval:0.25)
+                            }
+                        }
+                        return
+                    }
+                    print("Attachment cancel, selection and download PASS")
                     if let folder=ProcessInfo.processInfo.environment["TEST_EVIDENCE"], !folder.isEmpty {
                         let path=URL(fileURLWithPath:folder).appendingPathComponent(self.existing!.version.prefix(2)+".png")
                         self.view.takeSnapshot(with:nil) { image,_ in
