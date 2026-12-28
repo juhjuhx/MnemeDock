@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
 APP = ROOT / 'app'
 OUT = ROOT / 'dist'
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 ID = 'io.github.juhjuhx.mnemedock.internalqa'
 TOOLS = {}
 SHA = subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip()
@@ -68,7 +68,7 @@ def mac(tmp, output, qa):
                 icons/f'icon_{n}x{n}{suffix}.png',stdout=subprocess.DEVNULL)
     run('iconutil','-c','icns',icons,'-o',res/'dock.icns')
     with (contents/'Info.plist').open('wb') as f:
-        plistlib.dump(dict(CFBundleIconFile='dock',CFBundleIdentifier=ID,CFBundleVersion='2',CFBundleShortVersionString=VERSION,
+        plistlib.dump(dict(CFBundleIconFile='dock',CFBundleIdentifier=ID if qa else 'io.github.juhjuhx.mnemedock.daily',CFBundleVersion='3',CFBundleShortVersionString=VERSION,
             CFBundlePackageType='APPL',CFBundleExecutable='MnemeDock',CFBundleName='MnemeDock',
             NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True),NSHighResolutionCapable=True),f)
     run('swiftc','-target','arm64-apple-macos13','-parse-as-library',
@@ -221,7 +221,7 @@ def main(target):
     manifest = dict(source=SHA,version=VERSION,platform=target,arch=arch,variant=variant,
         tools=TOOLS,signing=signing,file=output.name,size=output.stat().st_size,
         sha256=hashlib.sha256(output.read_bytes()).hexdigest(),
-        package='mnemedock-qa' if target=='linux' else ID,install_remove=install,
+        package='mnemedock-qa' if target=='linux' else 'io.github.juhjuhx.mnemedock.daily' if target=='macos' else ID,install_remove=install,
         rollback='移除 QA 客戶端，重新安裝已核對的前版。保留 Hub，禁止覆蓋資料庫。')
     (OUT/(name+'.json')).write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8')
     print(output.name,manifest['sha256'])

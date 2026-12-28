@@ -1,6 +1,10 @@
 # 本機試用與安裝
 
-QR 2 內測 · [驗收與回退](QR2_ACCEPTANCE.md) · [收件匣操作](WORKFLOW_E2E.md) · [權限](SECURITY.md) · [限制](KNOWN_ISSUES.md) · [研究](RESEARCH.md)
+**QR 3 日用入口**　開啟 MnemeDock，等待工作台自動載入。舊版手動登入及隔離操作不適用日常流程。參見 [日用與故障復原](QR3.md)。
+
+## 以下保留前版及進階資料
+
+QR 3 內測 · [驗收與回退](QR2_ACCEPTANCE.md) · [收件匣操作](WORKFLOW_E2E.md) · [權限](SECURITY.md) · [限制](KNOWN_ISSUES.md) · [研究](RESEARCH.md)
 
 本頁更新 [文件 PR #7](https://github.com/juhjuhx/MnemeDock/pull/7) 的試用步驟。依來源 SHA 辨認 0.2.0 內測包。沒有商店版。
 

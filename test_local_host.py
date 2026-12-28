@@ -54,3 +54,15 @@ class LocalHostTest(TestCase):
                 self.host.request({'pid':1},'/api',b'{}','synthetic')
             conn.request.assert_called_once()
             response.read1.assert_not_called()
+
+    def test_official_launch_contract(self):
+        root=str(self.host.root)
+        home=str(local.Path.home())
+        for flags in (' ',' -B ',' -EsB '):
+            command=local.PYTHON+flags+root+'/launch.py'
+            self.assertTrue(self.host.accepts(command,home))
+            self.assertTrue(self.host.accepts(command,root))
+            self.assertFalse(self.host.accepts(command,'/tmp'))
+            self.assertFalse(self.host.accepts(command+' --work',home))
+            self.assertFalse(self.host.accepts(command.replace(root,'/tmp'),home))
+        self.assertFalse(self.host.accepts(local.PYTHON+' -B hub.py',home))
