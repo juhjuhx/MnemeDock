@@ -57,7 +57,7 @@ public final class Scan extends Activity implements SurfaceHolder.Callback {
                     java.util.Map<DecodeHintType,Object> hints=new java.util.EnumMap<>(DecodeHintType.class);
                     hints.put(DecodeHintType.TRY_HARDER,Boolean.TRUE);
                     String qr=new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(src)),hints).getText();
-                    if(qr.matches("MD[12]:[a-f0-9]{64}:[a-f0-9]{48}")){
+                    if(Endpoint.accepts(qr)){
                         setResult(RESULT_OK,new Intent().putExtra("qr",qr));
                         finish();
                     }

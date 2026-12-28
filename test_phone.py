@@ -90,3 +90,44 @@ class PhoneTests(unittest.TestCase):
         self.assertEqual(self.post('/capture',token,row)[0],403)
         self.assertEqual(self.post('/read',token,dict(op='inbox'))[0],403)
         self.assertEqual(self.post('/read',token,dict(op='topics'))[0],200)
+
+class DirectPhoneTests(unittest.TestCase):
+    def test_only_physical_private_subnet(self):
+        from app.phone import private_link, permitted_peer
+        link=private_link('en0','192.168.3.27','0xffffff00')
+        self.assertEqual(str(link.ip),'192.168.3.27')
+        self.assertTrue(permitted_peer(link,'192.168.3.52'))
+        for host in ('192.168.4.4','127.0.0.1','8.8.8.8','192.168.3.255','192.168.3.0'):
+            self.assertFalse(permitted_peer(link,host))
+        for name,ip,mask in [('utun0','10.0.0.2',24),('en0','8.8.8.8',24),
+                             ('en0','169.254.1.2',16),('en1','127.0.0.1',8),
+                             ('en0','192.168.1.3',8),('lo0','10.1.1.5',24)]:
+            self.assertIsNone(private_link(name,ip,mask))
+
+    def test_network_scope_and_rotation(self):
+        from app.phone import private_link
+        with tempfile.TemporaryDirectory() as path:
+            root=Path(path)
+            link=private_link('en0','10.4.1.7',24)
+            state=Pairing(root,lambda query:['ok'])
+            old=state.handle('/pair', state.invite().split(':')[-1],{})['device']
+            def remote(path,secret):
+                return state.handle(path,secret,{'op':'topics'},link)
+            self.assertFalse(state.direct())
+            self.assertRaises(PermissionError,remote,'/read',old)
+            qr=state.invite(link)
+            kind,ip,pin,secret=qr.split(':')
+            self.assertEqual((kind,ip,pin),('MD3','10.4.1.7',state.pin))
+            self.assertRaises(PermissionError,state.handle,'/pair',secret,{})
+            self.assertRaises(PermissionError,state.handle,'/pair',secret,{},private_link('en0','10.4.1.8',24))
+            token=remote('/pair',secret)['device']
+            self.assertRaises(PermissionError,remote,'/pair',secret)
+            self.assertRaises(PermissionError,remote,'/read',old)
+            self.assertRaises(PermissionError,state.handle,'/read',token,{'op':'topics'})
+            state=Pairing(root,lambda query:['ok'])
+            self.assertTrue(state.direct())
+            self.assertEqual(remote('/read',token),['ok'])
+            self.assertRaises(PermissionError,state.handle,'/read',token,{'op':'approve'},link)
+            state.revoke()
+            self.assertRaises(PermissionError,remote,'/read',token)
+            self.assertFalse(state.direct())

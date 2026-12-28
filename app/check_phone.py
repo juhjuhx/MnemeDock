@@ -45,104 +45,112 @@ def exercise(args,work,env):
 
     assert serial.encode() not in subprocess.check_output(['adb','devices'])
 
-    with subprocess.Popen(args,env=env) as mac:
-        emu=None
-        try:
-            camera=work/'phone/camera.png'
-            wait(lambda: camera.exists() or mac.poll() is not None,80)
-            if mac.poll() is not None: raise RuntimeError("Mac fixture failed")
-            # The AVD camera rotates and crops the left part of a landscape image.
-            import cv2
-            started=time.monotonic()
-            image=cv2.imread(str(camera))
-            small=cv2.resize(image,(640,480),interpolation=cv2.INTER_NEAREST)
-            image[:]=255
-            image[240:720,:640]=small
-            cv2.imwrite(str(camera),image)
-            print('Synthetic QR ready',flush=True)
-            avd=work/'devices'
-            guest=avd/'qr.avd'
-            guest.mkdir(parents=True)
-            (avd/'qr.ini').write_text(f'path={guest}\ntarget=android-33\n')
-            (guest/'config.ini').write_text('AvdId=qr\nabi.type=arm64-v8a\nhw.cpu.arch=arm64\nhw.cpu.ncore=2\n'
-                'hw.gpu.enabled=yes\nhw.ramSize=2048\nhw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n'
-                'hw.camera.back=emulated\nhw.camera.front=none\nimage.sysdir.1=system-images/android-33/default/arm64-v8a/\ntag.id=default\n')
-            cmd=[sdk/'emulator/emulator','-avd','qr','-port','5580','-no-window','-no-snapshot',
-                 '-no-audio','-gpu','swiftshader','-no-boot-anim','-camera-back','imagefile:'+str(camera)]
-            emu=subprocess.Popen(cmd,env=dict(os.environ,ANDROID_HOME=str(sdk),ANDROID_AVD_HOME=str(avd)),
-                                 stdout=(work/"emulator.log").open("wb"),stderr=subprocess.STDOUT)
-            def boot():
-                if emu.poll() is not None: raise RuntimeError((work/"emulator.log").read_text()[-600:])
-                try: return adb('shell','getprop','sys.boot_completed').strip()==b'1'
-                except subprocess.CalledProcessError: return False
-            wait(boot,55)
-            print('AVD booted',flush=True)
-            adb('shell','input','keyevent','82')
-            adb('reverse','tcp:19436','tcp:19436')
-            adb('install','-r','-g',str(apk))
-            launch()
-            find('掃描 Mac',True)
-            print("scan time",int(time.monotonic()-started),flush=True)
-            wait((work/'phone/device').exists,15)
-            camera.unlink()
-            time.sleep(1)
-            find('test',True)
-            time.sleep(1)
-            find('synthetic')
-            print('camera scan and history PASS',flush=True)
-            adb('shell','am','force-stop',package)
-            launch()
-            find('工單與回執',True)
-            time.sleep(1)
-            find('DRAFT')
-            find('synthetic only')
-            with sqlite3.connect(work/'orders.sqlite') as db:
-                (job,)=db.execute('SELECT id FROM jobs').fetchall()
-                find(job[0])
-                # Only the disposable fixture is changed. No approval or executor.
-                db.execute('UPDATE jobs SET state=?,receipt=?',('DONE','{"summary":"fixture-complete"}'))
-            find('重新整理',True)
-            time.sleep(1)
-            find('fixture-complete')
+    mac=None
+    emu=None
+    try:
+        camera=work/'phone/camera.png'
+        import numpy,cv2
+        camera.parent.mkdir(mode=0o700)
+        cv2.imwrite(str(camera),numpy.full((960,1280,3),255,dtype=numpy.uint8))
+        avd=work/'devices'
+        guest=avd/'qr.avd'
+        guest.mkdir(parents=True)
+        (avd/'qr.ini').write_text(f'path={guest}\ntarget=android-33\n')
+        (guest/'config.ini').write_text('AvdId=qr\nabi.type=arm64-v8a\nhw.cpu.arch=arm64\nhw.cpu.ncore=2\n'
+            'hw.gpu.enabled=yes\nhw.ramSize=2048\nhw.lcd.width=720\nhw.lcd.height=1280\nhw.lcd.density=320\n'
+            'hw.camera.back=emulated\nhw.camera.front=none\nimage.sysdir.1=system-images/android-33/default/arm64-v8a/\ntag.id=default\n')
+        cmd=[sdk/'emulator/emulator','-avd','qr','-port','5580','-no-window','-no-snapshot',
+             '-no-audio','-gpu','swiftshader','-no-boot-anim','-camera-back','imagefile:'+str(camera)]
+        emu=subprocess.Popen(cmd,env=dict(os.environ,ANDROID_HOME=str(sdk),ANDROID_AVD_HOME=str(avd)),
+                             stdout=(work/"emulator.log").open("wb"),stderr=subprocess.STDOUT)
+        def boot():
+            if emu.poll() is not None: raise RuntimeError((work/"emulator.log").read_text()[-600:])
+            try: return adb('shell','getprop','sys.boot_completed').strip()==b'1'
+            except subprocess.CalledProcessError: return False
+        wait(boot,140)
+        print('AVD booted',flush=True)
+        adb('shell','input','keyevent','82')
+        assert not adb('reverse','--list').strip(), 'No test tunnels allowed'
+        adb('install','-r','-g',str(apk))
+        camera.unlink()
+        mac=subprocess.Popen(args,env=env)
+        wait(lambda: camera.exists() or mac.poll() is not None,80)
+        if mac.poll() is not None: raise RuntimeError("Mac fixture failed")
+        # The AVD camera rotates and crops the left part of a landscape image.
+        started=time.monotonic()
+        image=cv2.imread(str(camera))
+        small=cv2.resize(image,(640,480),interpolation=cv2.INTER_NEAREST)
+        image[:]=255
+        image[240:720,:640]=small
+        cv2.imwrite(str(camera),image)
+        print('Synthetic QR ready',flush=True)
+        launch()
+        find('掃描 Mac',True)
+        print("scan time",int(time.monotonic()-started),flush=True)
+        wait((work/'phone/device').exists,15)
+        assert (work/'phone/device').read_text().startswith('MD3:')
+        print('Direct private network, no reverse tunnel PASS',flush=True)
+        camera.unlink()
+        time.sleep(1)
+        find('test',True)
+        time.sleep(1)
+        find('synthetic')
+        print('camera scan and history PASS',flush=True)
+        adb('shell','am','force-stop',package)
+        launch()
+        find('工單與回執',True)
+        time.sleep(1)
+        find('DRAFT')
+        find('synthetic only')
+        with sqlite3.connect(work/'orders.sqlite') as db:
+            (job,)=db.execute('SELECT id FROM jobs').fetchall()
             find(job[0])
-            print('Keystore reconnect, same ID, draft and synthetic receipt PASS',flush=True)
-            adb('shell','am','start','-W','-a','android.intent.action.SEND','-t','text/plain',
-                '--es','android.intent.extra.TEXT','CommunityBookExchange','-n',package+'/.Phone')
-            time.sleep(2)
-            find('送交主機批准',True)
-            find('確認送交',True)
-            time.sleep(3)
-            find('PENDING')
-            import local_host,sys
-            sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-            import inbox
-            host=local_host.Host(int(env['TEST_PORT']),work.resolve())
-            owner=host.owner()
-            book=inbox.Inbox(lambda obj:host.request(owner,'/api',inbox.pack(obj).encode(),'synthetic',read_only=True))
-            item,=book.list()
-            assert item['body']=='CommunityBookExchange' and item['status']=='PENDING'
-            print('Phone capture → Mac Hub PASS',flush=True)
-            if os.getenv('QR2_LIVE')=='1':
-                assert item['kind']=='note'
-                doc=book.admin(dict(action='run',id=item['id'],version=item['version'],confirmed=True),inbox.execute)
-                assert doc['status']=='DONE' and len(doc['result'])>30,doc['status']
-                find('重新整理',True)
-                time.sleep(2)
-                find('DONE',True)
-                find(doc['result'].strip()[:12])
-                print('Magpie free plan → Android readback PASS',flush=True)
-                find('回到收件匣',True)
-                time.sleep(2)
-            (work/'revoke').touch()
-            wait(lambda: not (work/'phone/device').exists(),12)
+            # Only the disposable fixture is changed. No approval or executor.
+            db.execute('UPDATE jobs SET state=?,receipt=?',('DONE','{"summary":"fixture-complete"}'))
+        find('重新整理',True)
+        time.sleep(1)
+        find('fixture-complete')
+        find(job[0])
+        print('Keystore reconnect, same ID, draft and synthetic receipt PASS',flush=True)
+        adb('shell','am','start','-W','-a','android.intent.action.SEND','-t','text/plain',
+            '--es','android.intent.extra.TEXT','CommunityBookExchange','-n',package+'/.Phone')
+        time.sleep(2)
+        find('送交主機批准',True)
+        find('確認送交',True)
+        time.sleep(3)
+        find('PENDING')
+        import local_host,sys
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+        import inbox
+        host=local_host.Host(int(env['TEST_PORT']),work.resolve())
+        owner=host.owner()
+        book=inbox.Inbox(lambda obj:host.request(owner,'/api',inbox.pack(obj).encode(),'synthetic',read_only=True))
+        item,=book.list()
+        assert item['body']=='CommunityBookExchange' and item['status']=='PENDING'
+        print('Phone capture → Mac Hub PASS',flush=True)
+        if os.getenv('QR2_LIVE')=='1':
+            assert item['kind']=='note'
+            doc=book.admin(dict(action='run',id=item['id'],version=item['version'],confirmed=True),inbox.execute)
+            assert doc['status']=='DONE' and len(doc['result'])>30,doc['status']
             find('重新整理',True)
-            time.sleep(1)
-            find('無法連線')  # Revocation stops this Mac's adapter entirely.
-            print('Mac revocation PASS',flush=True)
-            adb('uninstall',package)
-        finally:
-            if emu is not None and emu.poll() is None:
-                try: adb('emu','kill')
-                except subprocess.SubprocessError: emu.terminate()
-                emu.wait(timeout=25)
-            if mac.poll() is None: mac.terminate()
+            time.sleep(2)
+            find('DONE',True)
+            find(doc['result'].strip()[:12])
+            print('Magpie free plan → Android readback PASS',flush=True)
+            find('回到收件匣',True)
+            time.sleep(2)
+        (work/'revoke').touch()
+        wait(lambda: not (work/'phone/device').exists(),12)
+        find('重新整理',True)
+        time.sleep(1)
+        wait(lambda: any('無法連線' in n.get('text','') for n in ui().iter('node')),30)
+        print('Mac revocation PASS',flush=True)
+        adb('uninstall',package)
+    finally:
+        if emu is not None and emu.poll() is None:
+            try: adb('emu','kill')
+            except subprocess.SubprocessError: emu.terminate()
+            emu.wait(timeout=25)
+        if mac and mac.poll() is None:
+            mac.terminate()
+            mac.wait(timeout=8)

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
 APP = ROOT / 'app'
 OUT = ROOT / 'dist'
-VERSION = '0.3.0'
+VERSION = '0.4.0'
 ID = 'io.github.juhjuhx.mnemedock.internalqa'
 TOOLS = {}
 SHA = subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip()
@@ -68,8 +68,10 @@ def mac(tmp, output, qa):
                 icons/f'icon_{n}x{n}{suffix}.png',stdout=subprocess.DEVNULL)
     run('iconutil','-c','icns',icons,'-o',res/'dock.icns')
     with (contents/'Info.plist').open('wb') as f:
-        plistlib.dump(dict(CFBundleIconFile='dock',CFBundleIdentifier=ID if qa else 'io.github.juhjuhx.mnemedock.daily',CFBundleVersion='3',CFBundleShortVersionString=VERSION,
+        plistlib.dump(dict(CFBundleIconFile='dock',CFBundleIdentifier=ID if qa else 'io.github.juhjuhx.mnemedock.daily',CFBundleVersion='4',CFBundleShortVersionString=VERSION,
             CFBundlePackageType='APPL',CFBundleExecutable='MnemeDock',CFBundleName='MnemeDock',
+            NSLocalNetworkUsageDescription='讓已掃碼的手機在同一個私人網路讀取工作台與提交草稿。',
+            NSBonjourServices=['_mnemedock._tcp'],
             NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True),NSHighResolutionCapable=True),f)
     run('swiftc','-target','arm64-apple-macos13','-parse-as-library',
         *(['-D','QA','-Onone'] if qa else ['-O']),APP/'Client.swift',APP/'Existing.swift',APP/'Phone.swift',APP/'Verify.swift','-o',exe)

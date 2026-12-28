@@ -1,6 +1,6 @@
 # MnemeDock｜同一張工單，從桌面走到手機
 
-QR 3 內測 · [驗收與回退](docs/QR2_ACCEPTANCE.md) · [收件匣操作](docs/WORKFLOW_E2E.md) · [權限](docs/SECURITY.md) · [限制](docs/KNOWN_ISSUES.md) · [研究](docs/RESEARCH.md)
+QR 4 內測 · [驗收與回退](docs/QR4.md) · [收件匣操作](docs/WORKFLOW_E2E.md) · [權限](docs/SECURITY.md) · [限制](docs/KNOWN_ISSUES.md) · [研究](docs/RESEARCH.md)
 
 [English](#english) · [简体中文](docs/start/zh-Hans.md) · [日本語](docs/start/ja.md) · [五平台 App 建置計畫](docs/PTC-APP-01.md) · [實機工單 #4](https://github.com/juhjuhx/MnemeDock/issues/4)
 
@@ -12,7 +12,7 @@ QR 3 內測 · [驗收與回退](docs/QR2_ACCEPTANCE.md) · [收件匣操作](do
 
 [下載預發行測試包](https://github.com/juhjuhx/MnemeDock/releases) · [第一次設定和撤銷](docs/手機掃碼.md)
 
-先設定私人通道。Mac 登入既有 Hub 後按「配對手機」，Android 在 App 內掃一次。下次點 Widget 可重新開啟隧道和 App。不需要輸入 PID。QR 3 手機能保存草稿及送交主機批准，不會自動派工或呼叫模型。
+Mac 和 Android 連同一個私人 Wi-Fi。Mac 開啟 MnemeDock，選「設定 → 配對手機」。Android 安裝同版 APK，打開後按「掃描 Mac 配對碼」。以後只要保持 Mac 工作台開啟，手機直接點 App 即可。支援同一私人 IPv4 子網，不用設定 SSH 或 Termux。可以存草稿和送審，批准仍在主機。
 
 ### Mac 連回原主機
 
@@ -27,7 +27,7 @@ QR 3 內測 · [驗收與回退](docs/QR2_ACCEPTANCE.md) · [收件匣操作](do
 | 試目前 main 的 Web 原型 | 用下方指令，開瀏覽器；它不是五平台 App。 |
 | 已配置的 M1 主機 | 雙擊桌面的 MnemeDock。|
 | Windows／Linux／另一台 Mac | 作為客戶端，經授權私網連同一 Hub；不要在每台機器再啟一份資料庫。 |
-| Android 手機 | 已準備 Termux／Widget 配對流程，見 [R8 說明](https://github.com/juhjuhx/MnemeDock/blob/104757caa266d0d66f6473255d2b14a2b5ee9858/docs/R8.md)；需核對版本及 SSH 主機指紋。手機真實閉環未驗。 |
+| Android 手機 | [QR 4 區網直連](docs/手機掃碼.md)。實體手機仍待驗收。 |
 | App 內測 | [建置及配對](docs/APP.md) · [Actions 測試包](https://github.com/juhjuhx/MnemeDock/actions/workflows/client.yml) · [每個 SHA 的核驗紀錄](https://github.com/juhjuhx/MnemeDock/issues/4#issuecomment-8114309001) |
 
 ### 本分支的隔離模式

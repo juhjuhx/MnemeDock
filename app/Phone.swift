@@ -6,6 +6,7 @@ import CoreImage
     private var input:FileHandle?
     private var alert:NSAlert?
     private var session:Data?
+    private var discovery:NetService?
     private var folder:URL {
         #if EXISTING_TEST
         return URL(fileURLWithPath:ProcessInfo.processInfo.environment["TEST_ROOT"]!).appendingPathComponent("phone")
@@ -16,6 +17,8 @@ import CoreImage
     }
     func stop() {
         session=nil
+        discovery?.stop()
+        discovery=nil
         if let sheet=alert?.window { sheet.sheetParent?.endSheet(sheet) }
         alert=nil
         if let owned=process, owned.isRunning { owned.terminate() }
@@ -74,18 +77,33 @@ import CoreImage
             DispatchQueue.main.async {
                 if self.process === p {
                     self.process=nil
-                    Mac.delegate.status.stringValue="手機連線未開啟 · 請檢查 19436 和主機狀態"
+                    self.stop()
+                    Mac.delegate.status.stringValue="手機連線未開啟 · 請確認區域網路權限後重新配對"
                 }
             }
         }
     }
     private func receive(_ line:String,from p:Process) {
         guard self.process === p else { return }
-        if line=="ready" { Mac.delegate.status.stringValue="手機通道就緒 · 僅限私人轉送" }
+        if line.hasPrefix("lan:") {
+            if discovery == nil {
+                let service=NetService(domain:"local.",type:"_mnemedock._tcp.",
+                                       name:"MD-"+String(line.dropFirst(4)),port:19436)
+                service.publish()
+                discovery=service
+            }
+            Mac.delegate.status.stringValue="手機連線已就緒 · 請使用相同的私人網路"
+        } else if ["legacy","offline","busy"].contains(line) {
+            discovery?.stop()
+            discovery=nil
+            if line=="legacy" { Mac.delegate.status.stringValue="舊版配對 · 重新掃碼即可改用區網直連" }
+            else if line=="busy" { Mac.delegate.status.stringValue="手機連線暫時被占用，請稍後重試" }
+            else { Mac.delegate.status.stringValue="手機直連未啟用 · 請連上同一個私人網路再配對" }
+        }
         else if line=="paired" {
             if let sheet=alert?.window { sheet.sheetParent?.endSheet(sheet) }
             Mac.delegate.status.stringValue="已配對一部手機 · 可存草稿"
-        } else if line.hasPrefix("MD2:") { show(line) }
+        } else if line.hasPrefix("MD3:") { show(line) }
     }
     func action(_ revoke:Bool) {
         if revoke {
@@ -100,6 +118,7 @@ import CoreImage
             } catch { Mac.delegate.status.stringValue="無法撤銷，請檢查資料夾權限" }
             return
         }
+        guard alert==nil else { return }
         do { try start(); send("invite") }
         catch { Mac.delegate.status.stringValue="請先連線既有 Hub，登入並載入對話" }
     }
@@ -133,7 +152,7 @@ import CoreImage
         dialog.window.sharingType = .none
         alert=dialog
         dialog.messageText="用 Android 的 MnemeDock 掃碼"
-        dialog.informativeText="60 秒內有效，僅限一部手機。掃碼將取代舊裝置，可讀取對話、工單、收件匣及提交待批准草稿。請勿截圖分享。"
+        dialog.informativeText="兩端請連上同一個私人網路。60 秒內有效，僅限一部手機。掃碼將取代舊裝置，可讀取對話、工單、收件匣及提交待批准草稿。請勿截圖分享。"
         dialog.accessoryView=NSImageView(image:image)
         dialog.addButton(withTitle:"關閉並作廢")
         dialog.beginSheetModal(for:Mac.delegate.window) { [weak self] _ in

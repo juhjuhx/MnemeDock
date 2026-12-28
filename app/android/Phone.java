@@ -243,12 +243,12 @@ public final class Phone extends Activity {
         io.execute(()->{
             try {
                 String[] device=unseal("device").split(":");
-                if(device.length!=3 || !"MD2".equals(device[2]))throw new SecurityException();
+                if(!Endpoint.writable(device))throw new SecurityException();
                 String payload=item.toString();
                 if(prefs.contains("pending") && !unseal("pending").equals(payload))
                     throw new IOException();
                 if(!prefs.edit().putString("pending",seal("pending",payload)).commit())throw new IOException();
-                JSONObject response=new JSONObject(post(device[0],"/capture",device[1],item));
+                JSONObject response=new JSONObject(post(Endpoint.host(device),device[0],"/capture",device[1],item));
                 if(!item.getString("id").equals(response.getString("id")))throw new IOException();
                 prefs.edit().remove("pending").commit();
                 runOnUiThread(()->{
@@ -276,7 +276,7 @@ public final class Phone extends Activity {
         offline=false;
         if(qr==null && !prefs.contains("device")) {
             screen("連回你的 Mac");
-            text("在 Mac 開啟 MnemeDock，選「設定 → 配對手機」。私人通道就緒後掃一次，之後開啟就會接回。",17);
+            text("讓手機和 Mac 連上同一個私人 Wi-Fi。在 Mac 開啟 MnemeDock，選「設定 → 配對手機」。掃一次，以後直接開 App。",17);
             options();
             return;
         }
@@ -286,18 +286,21 @@ public final class Phone extends Activity {
         io.execute(()->{
             try {
                 if(qr!=null) {
-                    if(!qr.matches("MD[12]:[a-f0-9]{64}:[a-f0-9]{48}")) throw new IOException();
+                    if(!Endpoint.accepts(qr))throw new IOException();
                     String[] parts=qr.split(":");
-                    String token=new JSONObject(post(parts[1],"/pair",parts[2],new JSONObject())).getString("device");
+                    boolean direct=parts[0].equals("MD3");
+                    String address=direct?parts[1]:"127.0.0.1";
+                    String pin=parts[parts.length-2];
+                    String token=new JSONObject(post(address,pin,"/pair",parts[parts.length-1],new JSONObject())).getString("device");
                     if(!token.matches("[a-f0-9]{64}")) throw new IOException();
-                    String encrypted=seal("device",parts[1]+":"+token+":"+parts[0]);
+                    String encrypted=seal("device",pin+":"+token+":"+parts[0]+(direct?":"+address:""));
                     if(!prefs.edit().putString("device",encrypted).commit())throw new IOException();
                 }
                 String[] device=unseal("device").split(":");
-                boolean canWrite=device.length==3 && "MD2".equals(device[2]);
+                boolean canWrite=Endpoint.writable(device);
                 JSONObject body=new JSONObject().put("op",showBox?"inbox":showJobs?"jobs":selected==null?"topics":"history");
                 if(selected!=null && !showBox) body.put("topic",selected);
-                JSONArray rows=new JSONArray(post(device[0],"/read",device[1],body));
+                JSONArray rows=readDevice(device,body);
                 JSONObject pendingItem=prefs.contains("pending")?new JSONObject(unseal("pending")):null;
                 runOnUiThread(()->{
                     if(run!=generation)return;
@@ -343,9 +346,9 @@ public final class Phone extends Activity {
                         },++reconnects*2500L);
                     }
                     screen(e instanceof SecurityException?"請重新掃碼":"無法連線");
-                    if(e instanceof SSLException)text("私人通道已中斷、授權已撤銷或憑證無法驗證。先檢查 Mac 與連線，憑證更換後請重新掃碼。",17);
+                    if(e instanceof SSLException)text("無法核對這台 Mac 的憑證，已停止連線。請確認 Mac 身分，換證後再掃碼。",17);
                     else if(e instanceof SecurityException)text(qr!=null?"配對碼已使用或超過 60 秒，請在 Mac 取得新碼。":"手機授權已撤銷或失效。",17);
-                    else text("請確認 Mac 已登入和私人通道在線。",17);
+                    else text("請保持 Mac 工作台開啟，確認兩端連到同一個可互通的私人 Wi-Fi，並允許區域網路存取。",17);
                     if(prefs.contains("pending"))text("已保留待確認項目，不會自動重送。",15);
                     if(prefs.contains("device"))button("重新連線",()->load(null));
                     options();
@@ -379,7 +382,33 @@ public final class Phone extends Activity {
         return new String(c.doFinal(Base64.decode(parts[1],0)),"UTF-8");
     }
 
-    private static String post(String pin,String path,String secret,JSONObject obj) throws Exception {
+    private JSONArray readDevice(String[] device,JSONObject body) throws Exception {
+        String address=Endpoint.host(device);
+        try {
+            return new JSONArray(post(address,device[0],"/read",device[1],body));
+        } catch(IOException failure) {
+            // Only rediscover for reads. Never repeat a pairing, draft or approval.
+            if(device.length!=4)throw failure;
+            String found=MacDiscovery.find(this,device[0]);
+            if(found==null || address.equals(found))throw failure;
+            JSONArray rows=new JSONArray(post(found,device[0],"/read",device[1],body));
+            device[3]=found;
+            prefs.edit().putString("device",seal("device",String.join(":",device))).commit();
+            return rows;
+        }
+    }
+
+    private static void verifyPin(X509Certificate cert,String pin) throws CertificateException {
+        cert.checkValidity();
+        try {
+            StringBuilder hex=new StringBuilder();
+            for(byte b:MessageDigest.getInstance("SHA-256").digest(cert.getEncoded()))
+                hex.append(String.format(java.util.Locale.US,"%02x",b&255));
+            if(!hex.toString().equals(pin))throw new CertificateException();
+        } catch(GeneralSecurityException ex){throw new CertificateException(ex);}
+    }
+
+    private static String post(String address,String pin,String path,String secret,JSONObject obj) throws Exception {
         SSLContext tls=SSLContext.getInstance("TLS");
         tls.init(null,new TrustManager[]{new X509TrustManager(){
             public X509Certificate[] getAcceptedIssuers(){return new X509Certificate[0];}
@@ -388,17 +417,19 @@ public final class Phone extends Activity {
             }
             public void checkServerTrusted(X509Certificate[] chain,String auth) throws CertificateException {
                 if(chain==null || chain.length!=1)throw new CertificateException();
-                chain[0].checkValidity();
-                try {
-                    StringBuilder hex=new StringBuilder();
-                    for(byte b:MessageDigest.getInstance("SHA-256").digest(chain[0].getEncoded()))
-                        hex.append(String.format(java.util.Locale.US,"%02x",b&255));
-                    if(!hex.toString().equals(pin))throw new CertificateException();
-                } catch(GeneralSecurityException ex){throw new CertificateException(ex);}
+                verifyPin(chain[0],pin);
             }
         }},null);
-        HttpsURLConnection c=(HttpsURLConnection)new URL("https://127.0.0.1:19436"+path).openConnection(Proxy.NO_PROXY);
+        HttpsURLConnection c=(HttpsURLConnection)new URL("https://"+address+":19436"+path).openConnection(Proxy.NO_PROXY);
         c.setSSLSocketFactory(tls.getSocketFactory());
+        // A LAN address is a locator. The QR-pinned leaf is the peer identity.
+        c.setHostnameVerifier((host,session)->{
+            if(!address.equals(host))return false;
+            try {
+                verifyPin((X509Certificate)session.getPeerCertificates()[0],pin);
+                return true;
+            } catch(Exception invalid){return false;}
+        });
         c.setInstanceFollowRedirects(false);
         c.setConnectTimeout(5000);
         c.setReadTimeout(15000);
