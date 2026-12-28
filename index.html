@@ -806,7 +806,8 @@ async function inspectOrder(id,expected=undefined){
  else b.removeAttribute('aria-current')
  }
  box.replaceChildren()
- const phase=displayPhase(job.state,info.phase)
+ const execution=info.execution?.job_id===id?info.execution:null
+ const phase=execution?.phase||displayPhase(job.state,info.phase)
  const card=el('#out [data-order="'+CSS.escape(id)+'"]')
  if(card)renderJob(card,job,phase)
  const selected=el('#orders [aria-current]')
@@ -814,6 +815,13 @@ async function inspectOrder(id,expected=undefined){
  node(box,'h3',item.goal)
  node(box,'code','工單 '+id.slice(0,10)+' · '+item.repo)
  node(box,'span',stages[phase]||phase).className='stage'
+ if(execution){
+ const facts=['執行器 '+execution.worker]
+ if(execution.exit_code!=null)facts.push('退出碼 '+execution.exit_code)
+ if(execution.duration_s!=null)facts.push('耗時 '+execution.duration_s+' 秒')
+ node(box,'small',facts.join(' · '))
+ if(phase==='TURN_ENDED')node(box,'small','回合已結束，請核對結果後再決定是否採用。')
+ }
  if(job.state==='DRAFT')node(box,'small','尚無回執。到工單頁送至主機待辦，核對單號後再批准。')
  if(!['REVIEW_PENDING','COMPLETED','TURN_ENDED'].includes(job.state)){
  node(box,'button','更新工單狀態').onclick=()=>perform(async()=>{await inspectOrder(id);box.focus()})

@@ -1,25 +1,73 @@
 <dialog id="inboxDesk" aria-label="收件匣">
 <style>
-#inboxDesk{background:#12232b;color:#edf7f4;padding:20px;width:min(720px,92vw);max-height:88dvh;overflow:auto;border:1px solid #56777a;border-radius:16px;box-sizing:border-box}
-#inboxDesk::backdrop{background:#041017b0}
-#inboxDesk header,#inboxDesk footer{display:flex;position:static;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
-#inboxDesk button,#inboxDesk select{min-height:42px;background:#213943;color:#f1f9fb;border-radius:9px;border:1px solid #496470;padding:7px 12px}
-#inboxDesk button.primary{background:#a1e9cb;color:#082c23}
-#inboxDesk textarea,#inboxDesk input{width:100%;box-sizing:border-box;margin:8px 0;background:#0d1d25;color:#f3fcff;border:1px solid #54737d;padding:10px;border-radius:8px}
-#inboxDesk textarea{min-height:145px;resize:vertical;line-height:1.55}
-#inboxDesk pre{background:#0d1d25;color:#f3fcff;white-space:pre-wrap;overflow-wrap:anywhere}
-#inboxDesk button:focus-visible{outline:3px solid #f7c86e}
-#qrRows>button{display:block;width:100%;text-align:left;margin-top:8px}
-#qrStatus{color:#a1e9cb;font-size:14px}
+#inboxDesk{color-scheme:light dark;--bg:#fff;--wash:#f1f5f3;--ink:#192f2b;--dim:#49615b;--edge:#cddbd6;--green:#096552;--cta:#fff;background:var(--bg);color:var(--ink);padding:0;width:min(960px,96vw);max-width:96vw;max-height:90dvh;overflow:auto;border:1px solid var(--edge);border-radius:16px;box-sizing:border-box;line-height:1.55;font:16px/1.55 system-ui,sans-serif}
+@media(prefers-color-scheme:dark){#inboxDesk{--bg:#142327;--wash:#0d1d25;--ink:#f3fcff;--dim:#b2c9c4;--edge:#39504f;--green:#86e2c1;--cta:#092620}}
+#inboxDesk::backdrop{background:#04101794}
+#inboxDesk header{display:flex;position:static;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 20px;background:var(--bg);border-bottom:1px solid var(--edge)}
+#inboxDesk strong{margin-right:auto;font-size:19px}
+#inboxDesk :is(button,select,textarea,input){box-sizing:border-box;max-width:100%;min-height:44px;background:var(--bg);color:var(--ink);border-radius:9px;border:1px solid var(--edge);padding:8px 12px;font:inherit}
+#inboxDesk button{cursor:pointer;font-size:15px}
+#inboxDesk button:hover,#qrIndex button[aria-current]{border-color:var(--green);color:var(--green);background:var(--wash)}
+#inboxDesk button.primary,#inboxDesk #qrNew{background:var(--green);color:var(--cta);border-color:transparent}
+#inboxDesk :is(textarea,input,select){width:100%;margin:6px 0 14px}
+#inboxDesk textarea{display:block;min-height:168px;resize:vertical}
+#inboxDesk pre{background:var(--wash);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;padding:12px;border-radius:10px;max-height:30vh;overflow:auto}
+#inboxDesk :focus-visible{outline:3px solid var(--green);outline-offset:2px}
+#qrRows button{margin:4px 6px 4px 0}
+#qrRows>button.record,#qrIndex button{display:block;width:100%;text-align:left;margin:0 0 8px;overflow-wrap:anywhere}
+#qrRows h3{color:var(--ink);margin:8px 0;overflow-wrap:anywhere;font-size:21px}
+#qrRows p{color:var(--dim);overflow-wrap:anywhere}
+#qrRows label{display:block;color:var(--dim);margin-top:12px;font-weight:600}
+#qrStatus{color:var(--dim);font-size:13px;overflow-wrap:anywhere;user-select:all}
+#qrPane,#qrIndex{min-width:0;padding:20px}
+#qrIndex{display:none}
+#qrRows .guide{font-size:15px;color:var(--green);font-weight:600}
+@media(min-width:840px){
+#qrLayout.split{display:grid;grid-template-columns:260px 1fr}
+#qrLayout.split #qrIndex{display:block;border-right:1px solid var(--edge);max-height:70dvh;overflow:auto;position:sticky;top:0}
+}
+@media(max-width:520px){
+#inboxDesk header,#qrPane{padding:12px}
+#inboxDesk header{gap:5px}
+#inboxDesk strong{width:100%}
+#inboxDesk header button{flex:1 1 auto;padding:6px}
+}
 </style>
 <header><strong>收件匣</strong><button id="qrRefresh">重新整理</button><button id="qrNew">＋ 快速記錄</button><button id="qrClose">關閉</button></header>
+<div id="qrLayout"><div id="qrIndex" role="navigation" aria-label="本頁記錄"></div><div id="qrPane">
 <div id="qrStatus" role="status"></div>
 <div id="qrRows"></div>
+</div></div>
 </dialog>
 <script>
 (()=>{
  const $=id=>document.getElementById(id), dlg=$('inboxDesk'), rows=$('qrRows'), msg=$('qrStatus')
- let active=false, page=0, epoch=0
+ let active=false, page=0, epoch=0, itemsOnPage=[], dirty=false
+ const labels={PENDING:'待主機批准',DRAFT:'草稿',DONE:'已完成',RUNNING:'執行中',FAILED:'失敗',UNKNOWN:'結果不明'}
+ const canLeave=()=>!dirty || confirm('變更尚未儲存。確定要離開並捨棄變更嗎？')
+ rows.oninput=()=>{dirty=true}
+ function resetPanel(item){
+   dirty=false
+   rows.replaceChildren()
+   const index=$('qrIndex')
+   index.replaceChildren()
+   $('qrLayout').classList.toggle('split',!!item && !!itemsOnPage.length)
+   if(item)for(const entry of itemsOnPage){
+     const target=document.createElement('button')
+     target.textContent=(labels[entry.status]||entry.status)+' · '+entry.title
+     if(entry.id===item.id)target.setAttribute('aria-current','page')
+     target.onclick=()=>{if(!active && canLeave())request({action:'get',id:entry.id},detail)}
+     index.append(target)
+   }
+   dlg.scrollTop=0
+ }
+ function field(tag,name){
+   const control=add(tag)
+   control.id='qrField'+rows.childElementCount
+   const label=document.createElement('label')
+   label.htmlFor=control.id;label.textContent=name;control.before(label)
+   return control
+ }
  const hostMode=typeof authenticated!=='undefined'
  const kinds={note:'想法筆記',plan:'整理計畫',writing:'文件草稿',task:'本機待辦清單',research:'搜尋 GitHub 或 wiki:關鍵字',review:'審查公開 PR'}
  const open=document.createElement('button')
@@ -41,45 +89,51 @@
      const result=await api('desk',args)
      if(ticket===epoch){msg.textContent='';display(result)}
    }catch{if(ticket===epoch)msg.textContent='請確認已登入、連線和版本。中斷時先重新整理，不會自動重送。'}
-   finally{active=false}
+   finally{active=false;if(ticket!==epoch && dlg.open)list()}
  }
  function list(){
    request({action:'list',before:page},items=>{
-     rows.replaceChildren()
+     itemsOnPage=items;resetPanel()
      msg.textContent=items.length?'依建立順序顯示 · 點選查看版本及結果':'這一頁還沒有記錄'
-     for(const item of items)btn(item.status+' · '+item.title,()=>detail(item))
+     if(!items.length && !page)add('p','先用「快速記錄」寫下想法，再決定要保存草稿或送交主機。')
+     for(const item of items)btn((labels[item.status]||item.status)+' · '+item.title,()=>detail(item)).className='record'
      if(page)btn('上一頁',()=>{page-=20;list()})
      if(items.length===20)btn('下一頁',()=>{page+=20;list()})
    })
  }
  function detail(item){
-   rows.replaceChildren()
    const {id,title,kind,body,status,result,version}=item
+   const at=itemsOnPage.findIndex(x=>x.id===id)
+   if(at>=0 && itemsOnPage[at].version<=version)itemsOnPage[at]=item
+   else if(at<0)itemsOnPage.unshift(item)
+   resetPanel(item)
    msg.textContent=status+' · v'+version+' · '+id
-   add('h3',title)
+   add('p',(labels[status]||status)+'　·　'+(kinds[kind]||kind)).className='guide'
+   const heading=add('h3',title);heading.tabIndex=-1;heading.focus({preventScroll:true})
+   if(status==='UNKNOWN')add('p','前一次可能已執行或計費。請先核對主機記錄，重新整理只會讀取狀態。')
    add('pre',body)
    if(item.error)add('p',item.error)
-   if(version>1)btn('讀取上一版',()=>request({action:'get',id,version:version-1},detail))
+   if(version>1)btn('讀取上一版',()=>canLeave()&&request({action:'get',id,version:version-1},detail))
    const retry=['UNKNOWN','FAILED'].includes(status)
    if(hostMode && (retry || ['PENDING','DRAFT'].includes(status))){
      const scope=['research','review'].includes(kind)?kind==='research'&&body.trim().startsWith('wiki:')?'查詢將送往英文維基百科':'查詢內容將送至 GitHub，僅取公開資料':kind==='task'?'在本機整理文字，不派工':'標題與全文將經 Magpie 送至 openrouter/nvidia/nemotron-3.5-super-vl:free，最多 1800 輸出 token，計入供應商用量'
      add('p',scope)
      btn(retry?'確認另一次嘗試':'批准並執行一次',()=>{
-       if(confirm((retry?'前次結果不確定，可能已使用額度。仍要再執行一次？':'確認執行？')+' '+scope))
+       if(canLeave() && confirm((retry?'前次結果不確定，可能已使用額度。仍要再執行一次？':'確認執行？')+' '+scope))
           request({action:retry?'retry':'run',id,version,confirmed:true},detail)
      },true)
    }else if(!hostMode)add('p','外部操作只能在 Mac 的既有 Hub 模式核准。')
-   const editor=add('textarea');editor.value=result;editor.placeholder='結果或手動編輯的文件';editor.setAttribute('aria-label','文件內容')
+   const editor=field('textarea','文件內容');editor.value=result;editor.placeholder='結果或手動編輯的文件';editor.setAttribute('aria-label','文件內容')
    btn('儲存文件新版本',()=>request({action:'save',id,version,result:editor.value},detail))
    btn('下載 Markdown',()=>download('answer.md','# '+title+'\n\n'+editor.value))
-   btn('回到收件匣',list)
+   btn('回到收件匣',()=>{if(canLeave())list()})
  }
  function compose(){
-   rows.replaceChildren();msg.textContent='儲存與送審都不會執行模型或派工。'
-   const kind=add('select');kind.setAttribute('aria-label','任務類型')
+   resetPanel();msg.textContent='儲存與送審都不會執行模型或派工。'
+   const kind=field('select','任務類型');kind.setAttribute('aria-label','任務類型')
    for(const [value,label] of Object.entries(kinds))kind.add(new Option(label,value))
-   const title=add('input');title.placeholder='標題';title.maxLength=100
-   const body=add('textarea');body.placeholder='想法、文件需求、搜尋詞或公開 GitHub PR 網址';body.maxLength=12000
+   const title=field('input','標題');title.placeholder='標題';title.maxLength=100
+   const body=field('textarea','內容');body.placeholder='想法、文件需求、搜尋詞或公開 GitHub PR 網址';body.maxLength=12000
    const id=crypto.randomUUID().replaceAll('-','')
    const send=submit=>{
      if(!body.value.trim()){body.focus();return}
@@ -88,10 +142,11 @@
    btn('儲存草稿',()=>send(false));btn('送交主機批准',()=>send(true),true);body.focus()
  }
  open.onclick=()=>{dlg.showModal();page=0;list()}
- $('qrNew').onclick=()=>{if(!active)compose()}
- $('qrClose').onclick=()=>dlg.close()
- $('qrRefresh').onclick=()=>{page=0;list()}
- dlg.onclose=()=>{epoch++;rows.replaceChildren();msg.textContent=''}
+ $('qrNew').onclick=()=>{if(!active && canLeave())compose()}
+ $('qrClose').onclick=()=>{if(canLeave())dlg.close()}
+ dlg.oncancel=e=>{if(!canLeave())e.preventDefault()}
+ $('qrRefresh').onclick=()=>{if(!active && canLeave()){page=0;list()}}
+ dlg.onclose=()=>{epoch++;itemsOnPage=[];resetPanel();msg.textContent='';open.focus()}
  $('key').addEventListener('input',()=>dlg.close())
 })()
 </script>

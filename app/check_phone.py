@@ -30,14 +30,17 @@ def exercise(args,work,env):
         return ET.fromstring(adb('exec-out','cat','/sdcard/qr.xml'))
 
     def find(title,tap=False):
-        tree=ui()
-        for node in tree.iter('node'):
-            if title in node.get('text',''):
-                if tap:
-                    x,y,X,Y=map(int,re.findall(r'\d+',node.get('bounds')))
-                    adb('shell','input','tap',str((x+X)//2),str((y+Y)//2))
-                return
-        raise RuntimeError('missing '+title+' in '+str([n.get('text')[:45] for n in tree.iter('node') if n.get('text')][:8]))
+        matches=[]
+        def visible():
+            matches[:] = [node for node in ui().iter('node') if title in node.get('text','')]
+            return bool(matches)
+        try:
+            wait(visible,20)
+        except TimeoutError:
+            raise RuntimeError('Missing expected screen element: '+title) from None
+        if tap:
+            x,y,X,Y=map(int,re.findall(r'\d+',matches[0].get('bounds')))
+            adb('shell','input','tap',str((x+X)//2),str((y+Y)//2))
 
     def launch():
         adb('shell','am','start','-W','-n',package+'/.Phone')
@@ -87,7 +90,7 @@ def exercise(args,work,env):
         launch()
         find('掃描 Mac',True)
         print("scan time",int(time.monotonic()-started),flush=True)
-        wait((work/'phone/device').exists,15)
+        wait((work/'phone/device').exists,max(1,55-(time.monotonic()-started)))
         assert (work/'phone/device').read_text().startswith('MD3:')
         print('Direct private network, no reverse tunnel PASS',flush=True)
         camera.unlink()
@@ -128,6 +131,16 @@ def exercise(args,work,env):
         item,=book.list()
         assert item['body']=='CommunityBookExchange' and item['status']=='PENDING'
         print('Phone capture → Mac Hub PASS',flush=True)
+        adb('shell','am','force-stop',package)
+        launch()
+        find('收件匣',True)
+        find('PENDING')
+        find('CommunityBookExchange')
+        find('重新整理',True)
+        find('PENDING')
+        again,=book.list()
+        assert (again['id'],again['version'])==(item['id'],item['version'])
+        print('Reopen + refresh: one pending item, same ID and version PASS',flush=True)
         if os.getenv('QR2_LIVE')=='1':
             assert item['kind']=='note'
             doc=book.admin(dict(action='run',id=item['id'],version=item['version'],confirmed=True),inbox.execute)
