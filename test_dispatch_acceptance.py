@@ -44,6 +44,27 @@ class Acceptance(unittest.TestCase):
             db.execute("UPDATE jobs SET receipt='invalid' WHERE id=?",(self.job,))
             self.assertIsNone(dispatch.inspect(db,self.job)['execution']['exit_code'])
 
+    def test_direct_request_preserves_cli_and_rejects_unknown_routes(self):
+        request=dispatch.DirectRequest('opencode','magpie','group/build:v2','prompt')
+        self.assertEqual(request.argv(),['opencode','run','--model','magpie/group/build:v2','prompt'])
+        self.assertEqual(dispatch.DirectRequest('codex','','m','x').argv(),
+                         ['codex','exec','--sandbox','workspace-write','--model','m','x'])
+        for agent,provider,model in [('other','magpie','m'),('opencode','bad/name','m'),
+                                     ('codex','','--flag'),('opencode','magpie','')]:
+            with self.assertRaises(ValueError):
+                dispatch.DirectRequest(agent,provider,model,'x').argv()
+
+    def test_route_change_before_confirmation_requires_new_review(self):
+        def change(_):
+            os.environ['DOCK_PROVIDER']='other'
+            return self.job
+        with patch('builtins.input',side_effect=change),patch.object(hub,'workspace',return_value='dock/test'), \
+             patch.object(hub.subprocess,'run') as run:
+            with self.assertRaisesRegex(ValueError,'route changed'):
+                hub.launch(self.job,direct=True,queued=True)
+            run.assert_not_called()
+        self.assertEqual(hub.preview(self.job)['state'],'REQUESTED')
+
     def test_concurrent_approval(self):
         with hub.ledger() as db:
             ticket,code=dispatch.gate(db,self.job,{})

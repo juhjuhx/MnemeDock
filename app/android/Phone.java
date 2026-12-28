@@ -93,12 +93,13 @@ public final class Phone extends Activity {
         super.onPause();
     }
 
-    void text(String message,int size) {
+    TextView text(String message,int size) {
         TextView t=new TextView(this);
         t.setText(message);
         t.setTextSize(size);
         t.setPadding(0,16,0,16);
         box.addView(t);
+        return t;
     }
     void button(String title,Runnable action) {
         Button b=new Button(this);
@@ -233,6 +234,43 @@ public final class Phone extends Activity {
         }
     }
 
+    private void jobSummary(JSONObject row) {
+        String state=row.optString("state");
+        text(stateText(state)+" · "+state,17);
+        text("工單 ID　"+row.optString("id"),16).setTextIsSelectable(true);
+        text(row.optString("goal"),16);
+        JSONObject receipt=row.optJSONObject("receipt");
+        if(receipt==null)return;
+        StringBuilder details=new StringBuilder();
+        String[][] fields={{"exit_code","退出碼"},{"duration_s","執行秒數"},{"tracked_diff","檔案變更"},
+                           {"status","回報狀態"},{"summary","摘要"},{"result","結果"}};
+        for(String[] field:fields) {
+            Object value=receipt.opt(field[0]);
+            if(!(value instanceof String || value instanceof Number))continue;
+            if(details.length()>0)details.append('\n');
+            details.append(field[1]).append("　").append(value);
+        }
+        if(details.length()>0)text(details.toString(),16);
+    }
+
+    private String stateText(String state) {
+        switch(state) {
+            case "DRAFT": return "未批准";
+            case "REQUESTED": return "待批准";
+            case "LAUNCH_REPORTED": return "已交付執行器，請核對進度";
+            case "WORKING":
+            case "RUNNING": return "執行中";
+            case "CANCELLED": return "已取消";
+            case "REVIEW_PENDING": return "待回審";
+            case "UNKNOWN_EXTERNAL_STATE": return "未知狀態，請勿重試";
+            case "TURN_ENDED": return "回合已結束，請核對差異";
+            case "DONE":
+            case "COMPLETED": return "已完成";
+            case "FAILED": return "已失敗";
+            default: return "請到 Mac 核對狀態";
+        }
+    }
+
     void capture(JSONObject item) {
         if(writing)return;
         if(item.optBoolean("submit")) {
@@ -332,8 +370,7 @@ public final class Phone extends Activity {
                     for(int i=0;i<rows.length();i++) {
                         JSONObject row=rows.optJSONObject(i);
                         if(showJobs && row!=null) {
-                            text(row.optString("state")+" · "+row.optString("id"),16);
-                            text(row.optString("goal")+"\n"+row.optString("receipt"),16);
+                            jobSummary(row);
                         } else if(selected!=null && row!=null) {
                             text(row.optString("question"),18);
                             text(row.optString("answer"),16);

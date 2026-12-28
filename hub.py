@@ -184,13 +184,8 @@ def routes():
 
 
 def command(model,prompt):
-    agent=os.getenv('DOCK_AGENT','opencode')
-    if agent=='codex':
-        return ['codex','exec','--sandbox','workspace-write','--model',model,prompt]
-    provider=os.getenv('DOCK_PROVIDER','magpie')
-    if agent!='opencode' or not re.fullmatch(r'[a-zA-Z0-9_-]+',provider):
-        raise ValueError('Unknown agent or provider')
-    return ['opencode','run','--model',provider+'/'+model,prompt]
+    return dispatch.DirectRequest(os.getenv('DOCK_AGENT','opencode'),
+                                  os.getenv('DOCK_PROVIDER','magpie'),model,prompt).argv()
 
 
 def launch(key, direct=False, queued=False, armed=False, share_patch=False):
@@ -204,26 +199,31 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
     if job['worker'] != (os.getenv('DOCK_AGENT','opencode') if direct else 'opencode'):
         raise ValueError('Worker changed. Prepare a fresh draft.')
     model=routes()['build'] if direct else None
-    if direct and (not model or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./:-]{0,199}',model)):
-        raise ValueError('Set MAGPIE_BUILD_MODEL to a gateway model ID')
+    # Freeze the CLI route shown to the person approving this job.
+    route=command(model,'')[:-1] if direct else None
+
+    def unchanged():
+        return workspace(job)==branch and (not direct or
+            (routes()['build']==model and command(model,'')[:-1]==route))
+
     branch=workspace(job)
-    print(command(model,'')[:-1] if direct else 'Orca with its configured OpenCode provider')
+    print(route if direct else 'Orca with its configured OpenCode provider')
     print(pack(job), ascii(branch), flush=True)
     if share_patch:
         print('將儲存追蹤檔案差異和新檔名，持有登入碼的裝置皆可讀取。')
     print('Job ID:',key,flush=True)
     if input('Confirm isolated sandbox, budget and permissions. Type job ID: ') != key:
         return
-    if workspace(job) != branch:
-        raise ValueError('Branch changed')
+    if not unchanged():
+        raise ValueError('Branch or route changed. Review the job again.')
     if armed:
         if not direct or row[1]!='REQUESTED':
             raise ValueError('Phone approval requires requested direct work')
-        spec=dict(branch=branch,argv=command(model,'')[:-1],repo=job['repo'],base=job['base'],
+        spec=dict(branch=branch,argv=route,repo=job['repo'],base=job['base'],
                   id=key,goal=job['goal'],share_patch=share_patch,timeout=1800,
                   worker=job['worker'],budget='1800 秒上限，金額未回報，須由主機核准',
                   scope='工單及工作區內容依已批准的執行器與模型路由處理')
-        if not dispatch.wait(ledger,key,spec,lambda: workspace(job)==branch):
+        if not dispatch.wait(ledger,key,spec,unchanged):
             print('Cancelled or expired')
             return
     elif (queued and row[1]!='REQUESTED') or not reserve(key,direct,row[1]):
@@ -232,7 +232,7 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
         prompt=studio.skill_context(job['goal'])+'\nOnly produce a local patch. No push, merge, release or deployment. '+row[0]
         env={k:v for k,v in os.environ.items() if k in
              ('HOME','USER','PATH','LANG','TERM','TMPDIR','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_STATE_HOME')}
-        if os.getenv('DOCK_AGENT','opencode')=='opencode':
+        if job['worker']=='opencode':
             import sys
             config=dict(compaction=dict(auto=True))
             if os.getenv('DOCK_MCP')=='yes':
@@ -242,12 +242,12 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
         import time
         start=time.monotonic()
         try:
-            proc=subprocess.run(command(model,prompt),env=env,timeout=1800,check=False)
+            proc=subprocess.run([*route,prompt],env=env,timeout=1800,check=False)
         except (OSError,SubprocessError,KeyboardInterrupt):
             with ledger() as db:
                 dispatch.record(db,key,'UNKNOWN_EXTERNAL_STATE')
             raise
-        receipt=pack(dict(adapter='direct',duration_s=round(time.monotonic()-start,2),argv=command(model,'')[:-1],requested=model,exit_code=proc.returncode))
+        receipt=pack(dict(adapter='direct',duration_s=round(time.monotonic()-start,2),argv=route,requested=model,exit_code=proc.returncode))
         state='TURN_ENDED' if proc.returncode==0 else 'UNKNOWN_EXTERNAL_STATE'
         try:
             stat=run('git','diff','--no-ext-diff','--no-textconv','--shortstat',job['base'],'--')
