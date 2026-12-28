@@ -1,5 +1,7 @@
 # MnemeDock｜同一張工單，從桌面走到手機
 
+QR 2 內測 · [驗收與回退](docs/QR2_ACCEPTANCE.md) · [收件匣操作](docs/WORKFLOW_E2E.md) · [權限](docs/SECURITY.md) · [限制](docs/KNOWN_ISSUES.md) · [研究](docs/RESEARCH.md)
+
 [English](#english) · [简体中文](docs/start/zh-Hans.md) · [日本語](docs/start/ja.md) · [五平台 App 建置計畫](docs/PTC-APP-01.md) · [實機工單 #4](https://github.com/juhjuhx/MnemeDock/issues/4)
 
 ![MnemeDock architecture: devices reach one private Hub; only the host routes model calls and approves work.](docs/assets/device-hub.svg)
@@ -10,7 +12,7 @@
 
 [下載預發行測試包](https://github.com/juhjuhx/MnemeDock/releases) · [第一次設定和撤銷](docs/手機掃碼.md)
 
-先設定私人通道。Mac 登入既有 Hub 後按「配對手機」，Android 在 App 內掃一次。下次點 Widget 可重新開啟隧道和 App。不需要輸入 PID。手機唯讀，不會自動派工或呼叫模型。
+先設定私人通道。Mac 登入既有 Hub 後按「配對手機」，Android 在 App 內掃一次。下次點 Widget 可重新開啟隧道和 App。不需要輸入 PID。QR 2 手機能保存草稿及送交主機批准，不會自動派工或呼叫模型。
 
 ### Mac 連回原主機
 
