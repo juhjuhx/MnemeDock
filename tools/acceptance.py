@@ -35,6 +35,7 @@ with tempfile.TemporaryDirectory() as home:
         elif target=='integration':
             run('smoke.py','--http-only')
             run('smoke.py')
+            run('tools/check_desk.py',str(args.output or Path(home)/'desk'))
         elif target=='e2e':
             if platform.system()=='Darwin':
                 run('app/check_existing.py')

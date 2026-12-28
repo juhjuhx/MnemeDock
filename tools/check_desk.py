@@ -1,0 +1,56 @@
+"""Two Chromium contexts on a disposable Hub. No external requests."""
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from test_app import AppTest
+from playwright.sync_api import sync_playwright,expect
+import socket,os,tempfile
+d=Path(sys.argv[1]).resolve()
+d.mkdir(exist_ok=True,parents=True)
+with tempfile.TemporaryDirectory() as home, sync_playwright() as pw:
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1',0))
+        port=sock.getsockname()[1]
+    with AppTest().managed(Path(home),port) as (instance,key):
+        browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM'))
+        def client(width):
+            page=browser.new_page(viewport={'width':width,'height':820},has_touch=width<600)
+            page.set_default_timeout(10000)
+            page.goto(f'http://127.0.0.1:{port}/app/{instance}',wait_until='load')
+            page.locator('#key').fill(key)
+            page.locator('#openInbox').click()
+            return page
+        mobile=client(390)
+        expect(mobile.locator('#qrStatus')).to_contain_text('還沒有')
+        mobile.locator('#qrNew').tap()
+        mobile.locator('#qrRows input').fill('社區換書')
+        mobile.locator('#qrRows textarea').fill('週末換書志工招募')
+        mobile.locator('#qrRows button').last.tap()
+        expect(mobile.locator('#qrStatus')).to_contain_text('PENDING')
+        token=mobile.locator('#qrStatus').inner_text().split()[-1]
+        desktop=client(1380)
+        desktop.locator('#qrRows button').first.click()
+        expect(desktop.locator('#qrStatus')).to_contain_text(token)
+        doc=d/'public/writing.md'
+        body=doc.read_text() if doc.is_file() else '請志工攜帶兩本書參加交換。'
+        style=desktop.locator('#qrRows pre').evaluate('(p)=>getComputedStyle(p).backgroundColor')
+        assert style=='rgb(13, 29, 37)',style
+        desktop.locator('#qrRows textarea').fill(body)
+        desktop.get_by_text('儲存文件新版本',exact=True).click()
+        expect(desktop.locator('#qrStatus')).to_contain_text('DONE')
+        desktop.locator('#inboxDesk').screenshot(path=d/'desktop.png')
+        mobile.locator('#qrRefresh').tap()
+        mobile.locator('#qrRows button').first.tap()
+        expect(mobile.locator('#qrRows textarea')).to_have_value(body)
+        expect(mobile.locator('#qrStatus')).to_contain_text(token)
+        mobile.locator('#inboxDesk').screenshot(path=d/'narrow.png')
+        print('Both contexts read the same document',flush=True)
+        desktop.bring_to_front()
+        with desktop.expect_download(timeout=8000) as item:
+            desktop.locator('#inboxDesk').get_by_text('下載 Markdown',exact=True).click()
+        item.value.save_as(d/'document.md')
+        assert body in (d/'document.md').read_text(encoding='utf8')
+        desktop.get_by_text('讀取上一版',exact=True).click()
+        expect(desktop.locator('#qrStatus')).to_contain_text('PENDING')
+        print('Two browser contexts, same ID, document, download, prior version PASS',token)
+        browser.close()

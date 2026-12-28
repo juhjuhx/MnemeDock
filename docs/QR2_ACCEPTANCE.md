@@ -20,7 +20,7 @@
     git merge-base --is-ancestor 9ebd0e2aab3dd6faa5978babb7701329b03c051d HEAD
     git status --short --branch
     python3 tools/acceptance.py unit
-    python3 tools/acceptance.py integration
+    python3 tools/acceptance.py integration --output ../qr2-browser
     python3 tools/acceptance.py macos
     python3 tools/acceptance.py e2e
 
