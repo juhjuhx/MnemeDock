@@ -132,7 +132,15 @@ class Pairing:
                 raise PermissionError()
             op = obj.get('op')
             if op=='inbox' and writable:
-                return self.read(dict(op='inbox',before=obj.get('before',0)))
+                query=dict(op='inbox',before=obj.get('before',0))
+                if obj.get('summary') is True:
+                    query['summary']=True
+                return self.read(query)
+            if op=='inbox_item' and writable:
+                key=obj.get('id')
+                if not isinstance(key,str) or not re.fullmatch('[a-f0-9]{32}',key):
+                    raise PermissionError()
+                return self.read(dict(op=op,id=key))
             if op not in ('topics','history','jobs'):
                 raise PermissionError()
             query = {'op':op}
@@ -271,7 +279,10 @@ def main():
     book=inbox.Inbox(studio)
     def read(query):
         if query['op']=='inbox':
-            return book.list(query['before'])
+            return book.list(query['before'],summary=query.get('summary',False))
+        if query['op']=='inbox_item':
+            item=book.get(query['id'])
+            return [item] if item else []
         if query['op']=='capture':
             return book.capture(query)
         result=host.request(identity,'/api',json.dumps(query).encode(),session['login'],read_only=True)

@@ -82,7 +82,7 @@ class Inbox:
             yield row['version'],data['keys'],previous
             row=self.call(INDEX,restore=previous)
 
-    def get(self,key,version=None):
+    def get(self,key,version=None,*,summary=False):
         checked(isinstance(key,str) and re.fullmatch('[a-f0-9]{32}',key))
         row=self.call(ROOT+key)
         if version is not None and version!=row['version']:
@@ -92,11 +92,13 @@ class Inbox:
             return None
         item=json.loads(row['body'])
         checked(item['id']==key)
+        if summary:
+            return dict(version=row['version'], **{k:item[k] for k in ('id','title','status','kind')})
         if 'parts' in item:
             item['result']=''.join(self.call(ROOT+key+'/'+name)['body'] for name in item.pop('parts'))
         return dict(item,version=row['version'])
 
-    def list(self,before=0):
+    def list(self,before=0,*,summary=False):
         checked(type(before) is int and before>=0)
         found=[]
         for _,keys,_ in self.pages():
@@ -104,7 +106,7 @@ class Inbox:
             if len(found)==20:
                 break
             before=max(0,before-len(keys))
-        return [self.get(key) for key in found]
+        return [self.get(key,summary=summary) for key in found]
 
     def put(self,item):
         data=dict(item)
