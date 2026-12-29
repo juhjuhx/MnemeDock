@@ -19,6 +19,7 @@ import ledger as ledger_mod
 import policy
 import dispatch
 import continuity
+import inbox
 import portal
 import lab
 import workspace as studio
@@ -667,7 +668,6 @@ class UI(BaseHTTPRequestHandler):
             if readonly and (op not in ('identity','turn','history','topics','jobs','inspect','models','routes','media','conversations','studio','dashboard','project','intent','capabilities','events','artifact') or (op=='studio' and 'body' in obj)):
                 return self.send(pack(dict(status='READ_ONLY')))
             if op=='desk':
-                import inbox
                 def write_plan(query):
                     with ledger() as db:
                         return studio.plan(db,query)
@@ -743,6 +743,9 @@ class UI(BaseHTTPRequestHandler):
                 with ledger() as db:
                     result=dict(status=dispatch.decide(db,obj['job_id'],obj['ticket'],obj['code']))
             elif op=='studio':
+                # Check the resolved storage key, never a user-visible title.
+                if inbox.reserved(obj['topic']):
+                    return self.send_error(403)
                 with ledger() as db:
                     result=studio.plan(db,obj)
             elif op=='models':
