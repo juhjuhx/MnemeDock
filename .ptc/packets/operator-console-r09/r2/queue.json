@@ -1,0 +1,15 @@
+{
+  "base": "d2e0c0fe1d16f9d4d70e61377aa4aef84adb6203",
+  "depends": "r1 and actual P0 #15",
+  "slices": [
+    "P0",
+    "C1a",
+    "C1b",
+    "C2a",
+    "C2b",
+    "C3a",
+    "C3b",
+    "C3c",
+    "C4-FINAL"
+  ]
+}

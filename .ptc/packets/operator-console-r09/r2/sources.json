@@ -1,0 +1,58 @@
+[
+  {
+    "name": "ant-design/x",
+    "license": "MIT",
+    "desc": "Craft AI-driven interface effortlessly🤖",
+    "sha": "a68136307c78a5a41ede9c071cdc53bc6ff2fefb",
+    "url": "https://github.com/ant-design/x"
+  },
+  {
+    "name": "Tencent/tdesign",
+    "license": "MIT",
+    "desc": "Enterprise Design System",
+    "sha": "1aeea4af60c718832b2a3aa291ecdf5896cee353",
+    "url": "https://github.com/Tencent/tdesign"
+  },
+  {
+    "name": "material-components/material-web",
+    "license": "Apache-2.0",
+    "desc": "Material Design Web Components",
+    "sha": "86a9ab8b346eb38c333f1fa81d870ef52587fc12",
+    "url": "https://github.com/material-components/material-web"
+  },
+  {
+    "name": "NousResearch/hermes-agent",
+    "license": "NOASSERTION",
+    "desc": "The agent that grows with you",
+    "sha": "e6ec422cc8302d9f46afa1b1d417265b3d9e0822",
+    "url": "https://github.com/NousResearch/hermes-agent"
+  },
+  {
+    "name": "letta-ai/letta",
+    "license": "Apache-2.0",
+    "desc": "Platform for stateful agents: AI with advanced memory that can learn and self-improve over time.",
+    "sha": "8816d3a8516893bfdc0fa14bfb1235226012e295",
+    "url": "https://github.com/letta-ai/letta"
+  },
+  {
+    "name": "mem0ai/mem0",
+    "license": "Apache-2.0",
+    "desc": "The Memory Layer for AI Agents - Drop-in memory infrastructure for AI agents and apps. Context that persists. Built for production.",
+    "sha": "01e71093f862b7a76d83384433f7be3a955da06e",
+    "url": "https://github.com/mem0ai/mem0"
+  },
+  {
+    "requested": "sst/opencode",
+    "error": "unavailable"
+  },
+  {
+    "requested": "code-yeongyu/oh-my-opencode",
+    "error": "unavailable"
+  },
+  {
+    "name": "code-yeongyu/oh-my-openagent",
+    "sha": "da0b18de056463823b6dc6b7de5802b7324a4a06",
+    "license": "NOASSERTION",
+    "url": "https://github.com/code-yeongyu/oh-my-openagent"
+  }
+]

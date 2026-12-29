@@ -1,0 +1,2 @@
+# R09 r2
+Read R09 r1 and r2 SPEC and queue. Original #4 only. Owner wants clear, direct operator UX plus memory/profile learning loop. This is an immutable PTC contract/payload seed, not installed app; verified pure contract fixture only. Actual worker dispatch and source/CI receipts required. Resume after 00:12 Taipei, prior actual quota reset 00:11. No auto OMO install or pay.
