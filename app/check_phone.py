@@ -32,7 +32,10 @@ def exercise(args,work,env):
     def find(title,tap=False):
         matches=[]
         def visible():
-            matches[:] = [node for node in ui().iter('node') if title in node.get('text','')]
+            # The first-use explanation also contains 設定. Only tap a live control.
+            matches[:] = [node for node in ui().iter('node')
+                          if title in node.get('text','') and
+                          (not tap or (node.get('clickable')=='true' and node.get('enabled')=='true'))]
             return bool(matches)
         try:
             wait(visible,20)
