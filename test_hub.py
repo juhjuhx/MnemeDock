@@ -1,5 +1,6 @@
-import unittest, tempfile, sqlite3, os
+import unittest, tempfile, sqlite3, os, json
 from unittest.mock import patch
+from http.client import HTTPConnection
 from pathlib import Path
 import hub
 
@@ -54,7 +55,7 @@ class Hub(unittest.TestCase):
         sha='a'*40
         key=hub.prepare('a/b',sha,'fix')['id']
         answer=['git@github.com:a/b.git',sha,'','dock/demo']
-        with patch('builtins.input',return_value=key), patch('hub.run',side_effect=answer+[TimeoutError()]+answer) as run:
+        with patch('builtins.input',return_value=key), patch('hub.run',side_effect=answer*2+[TimeoutError()]+answer*2) as run:
             with self.assertRaises(TimeoutError):
                 hub.launch(key)
             with self.assertRaises(ValueError):
@@ -65,7 +66,7 @@ class Hub(unittest.TestCase):
         sha='b'*40
         key=hub.prepare('a/b',sha,'docs')['id']
         with patch('builtins.input',return_value=key), patch('hub.run',side_effect=[
-                'https://github.com/a/b.git',sha,'','dock/demo','{"outcome":{"kind":"terminal"}}']):
+                'https://github.com/a/b.git',sha,'','dock/demo','https://github.com/a/b.git',sha,'','dock/demo','{"outcome":{"kind":"terminal"}}']):
             hub.launch(key)
         self.assertEqual(hub.prepare('a/b',sha,'docs')['state'],'LAUNCH_REPORTED')
 
@@ -155,3 +156,103 @@ class Hub(unittest.TestCase):
         with patch('hub.run',return_value='{"state":"done"}'):
             hub.report(key,'12345678-1234-4321-8234-123456789abc')
         self.assertEqual(hub.prepare('a/b','b'*40,'docs')['state'],'TURN_ENDED')
+
+
+class MobileUI(unittest.TestCase):
+    """T04 手機工作台：index.html 響應式 + routes/ask 介面。"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.p = Path(tmp.name)
+        env = patch.dict(os.environ, DOCK_HOME=str(self.p),
+                         MAGPIE_MODEL='demo', MAGPIE_BUILD_MODEL='',
+                         MAGPIE_REVIEW_MODEL='', RECALL_DB='',
+                         MNEME_DB='', MAGPIE_KEY='', DOCK_REPO='')
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_index_tabs_exist(self):
+        html = Path(__file__).with_name('index.html').read_text(encoding='utf-8')
+        for kw in ['聊天', '記憶', 'PR', '草稿', '工單']:
+            self.assertIn(kw, html)
+
+    def test_index_viewport(self):
+        html = Path(__file__).with_name('index.html').read_text(encoding='utf-8')
+        self.assertIn('viewport', html)
+        self.assertIn('initial-scale', html)
+
+    def test_routes_returns_all_models(self):
+        with hub.ThreadingHTTPServer(('127.0.0.1', 0), hub.UI) as server:
+            server.key = b'testkey'
+            import threading
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            def send(obj):
+                client = HTTPConnection(*server.server_address)
+                client.request('POST', '/api', json.dumps(obj), {
+                    'Authorization': b'testkey',
+                    'Origin': 'http://127.0.0.1:8435',
+                    'Host': '127.0.0.1:8435',
+                    'Content-Type': 'application/json',
+                })
+                r = client.getresponse()
+                data = r.read()
+                client.close()
+                return json.loads(data) if r.status == 200 else {'status': r.status}
+            r = send(dict(op='routes'))
+            self.assertIn('chat', r)
+            self.assertIn('review', r)
+            self.assertIn('build', r)
+            server.shutdown()
+            t.join(timeout=1)
+
+    def test_ask_403_on_wrong_key(self):
+        with hub.ThreadingHTTPServer(('127.0.0.1', 0), hub.UI) as server:
+            server.key = b'testkey'
+            import threading
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            client = HTTPConnection(*server.server_address)
+            client.request('POST', '/api', json.dumps(dict(op='ask', topic='t', id='f'*32, question='q')), {
+                'Authorization': b'wrongkey',
+                'Origin': 'http://127.0.0.1:8435',
+                'Host': '127.0.0.1:8435',
+            })
+            r = client.getresponse()
+            self.assertEqual(r.status, 403)
+            client.close()
+            server.shutdown()
+            t.join(timeout=1)
+
+    def test_ask_success_with_cost(self):
+        with patch('hub.chat', return_value=dict(answer='hi', model='demo',
+                                                 usage={'prompt_tokens': 1, 'completion_tokens': 2, 'total_tokens': 3})):
+            with hub.ThreadingHTTPServer(('127.0.0.1', 0), hub.UI) as server:
+                server.key = b'testkey'
+                import threading
+                t = threading.Thread(target=server.serve_forever, daemon=True)
+                t.start()
+                def send(obj):
+                    client = HTTPConnection(*server.server_address)
+                    client.request('POST', '/api', json.dumps(obj), {
+                        'Authorization': b'testkey',
+                        'Origin': 'http://127.0.0.1:8435',
+                        'Host': '127.0.0.1:8435',
+                        'Content-Type': 'application/json',
+                    })
+                    r = client.getresponse()
+                    data = r.read()
+                    client.close()
+                    return json.loads(data) if r.status == 200 else {'status': r.status}
+                r = send(dict(op='ask', topic='t', id='a'*32, question='q'))
+                self.assertEqual(r['answer'], 'hi')
+                self.assertEqual(r['requested'], 'demo')
+                self.assertIn('cost',r)
+                self.assertIsNone(r.get('cost'))
+                server.shutdown()
+                t.join(timeout=1)
+
+
+if __name__ == '__main__':
+    unittest.main()

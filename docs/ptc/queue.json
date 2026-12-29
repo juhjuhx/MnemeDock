@@ -1,0 +1,198 @@
+[
+  {
+    "id": "T00",
+    "name": "現場基線",
+    "depends_on": [],
+    "objective": "核對 PR、控制帳本與本機版本，辨識埠的擁有者、OpenCode 共用服務及既存權限。",
+    "acceptance": "零寫入盤點，缺項 UNKNOWN。基線測試在臨時目錄進行。",
+    "write_allowlist": [],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  },
+  {
+    "id": "T01",
+    "name": "資料與權限",
+    "depends_on": [
+      "T00"
+    ],
+    "objective": "新增 policy.py。逐次檢查資料等級、目的地、工具、時限、額度與撤銷，封住舊 chat 相容入口。",
+    "acceptance": "私有 diff 到未授權群組、無效 grant、缺預算及任意 URL 都拒絕。",
+    "write_allowlist": [
+      "policy.py",
+      "hub.py",
+      "test_policy.py"
+    ],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  },
+  {
+    "id": "T02",
+    "name": "對話與成本",
+    "depends_on": [
+      "T01"
+    ],
+    "objective": "同名續聊，標示 requested/observed、時延和 usage，保存 pending id 後可重整復原。增加搜尋、改名、確認刪除。",
+    "acceptance": "同 ID 同文最多呼叫一次，異文拒絕。401 不重試，429 顯示等待，未知成本用 null。",
+    "write_allowlist": [
+      "hub.py",
+      "index.html",
+      "test_routes.py",
+      "smoke.py"
+    ],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  },
+  {
+    "id": "T03",
+    "name": "遠端接入",
+    "depends_on": [
+      "T02"
+    ],
+    "objective": "驗證手機 SSH 只連 UI，第二台閘道為選配。記錄斷線重連和終止轉送。",
+    "acceptance": "遠端未配可明確關閉，無自動遠端備援，未開放 gateway。",
+    "write_allowlist": [
+      "docs/OPERATIONS.md"
+    ],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  },
+  {
+    "id": "T04",
+    "name": "手機工作台",
+    "depends_on": [
+      "T02"
+    ],
+    "objective": "對話側欄、專案與工單抽屜、草稿編輯、勾選記憶片段預覽、背景再開。",
+    "acceptance": "360/390/768/1280 寬測試，鍵盤與長文不溢出。切話題不夾帶舊附件，鎖定清資料。",
+    "write_allowlist": [
+      "index.html",
+      "hub.py",
+      "smoke.py",
+      "test_hub.py"
+    ],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  },
+  {
+    "id": "T05",
+    "name": "PR 審查",
+    "depends_on": [
+      "T01",
+      "T04"
+    ],
+    "objective": "補分頁與缺漏清單、版本變化、fork 來源、逐條 evidence、審查結果轉草稿。",
+    "acceptance": "多於 100 檔、無 patch、CI 未知、惡意文字、base/head 漂移、fork head 與 origin 不符皆有測試。",
+    "write_allowlist": [
+      "review.py",
+      "hub.py",
+      "index.html",
+      "test_review.py"
+    ],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  },
+  {
+    "id": "T06",
+    "name": "獨立工具",
+    "depends_on": [
+      "T01",
+      "T04"
+    ],
+    "objective": "提供 search/image 能力登錄與未配置狀態。只有獲准端點才可實送，每次預覽外送資料。",
+    "acceptance": "離線 fixture 驗證 URL、時間、來源或 MIME、bytes、digest，禁止假引用與預設外送。",
+    "write_allowlist": [
+      "capabilities.py",
+      "test_capabilities.py",
+      "hub.py",
+      "index.html"
+    ],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  },
+  {
+    "id": "T07",
+    "name": "持久派工",
+    "depends_on": [
+      "T01"
+    ],
+    "objective": "增加單一 ledger 遷移、scope digest、一次性批准、事件序列、交易領取與過期撤銷。",
+    "acceptance": "舊資料副本可回復。16 併發一次成功，重播、篡改、到期、跨工單都拒絕。",
+    "write_allowlist": [
+      "ledger.py",
+      "hub.py",
+      "test_ledger.py",
+      "policy.py"
+    ],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  },
+  {
+    "id": "T08",
+    "name": "單 worker",
+    "depends_on": [
+      "T07"
+    ],
+    "objective": "以固定 argv、核准模型及受限工作區建 direct adapter。Orca 共用鎖。建立隔離證明與能力檢查。",
+    "acceptance": "模擬崩潰、非零、超時和共用背景服務。未知活性不重送。沒有隔離證明時不能啟用無人值守。",
+    "write_allowlist": [
+      "worker.py",
+      "hub.py",
+      "test_worker.py",
+      "test_routes.py"
+    ],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  },
+  {
+    "id": "T09",
+    "name": "手機派工回看",
+    "depends_on": [
+      "T04",
+      "T05",
+      "T07",
+      "T08"
+    ],
+    "objective": "實作 preview/approve/events/cancel/artifact，顯示新檔、patch、測試、成本和覆蓋範圍。",
+    "acceptance": "手機批准一單，斷線再連不重派，另一裝置可見。偽造回執、舊 head、越界檔案和自我批准失敗。",
+    "write_allowlist": [
+      "hub.py",
+      "index.html",
+      "ledger.py",
+      "worker.py",
+      "smoke.py",
+      "test_mobile.py"
+    ],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  },
+  {
+    "id": "T10",
+    "name": "操作與回復",
+    "depends_on": [
+      "T03",
+      "T04",
+      "T07",
+      "T08"
+    ],
+    "objective": "寫操作手冊、版本清單、預算停止與副本還原，量測七日成本所需欄位。",
+    "acceptance": "備份副本可讀，停止後拒新單，原服務、原庫與現有設定未改。",
+    "write_allowlist": [
+      "README.md",
+      "docs/OPERATIONS.md",
+      "docs/AS_BUILT.md",
+      "test_recovery.py"
+    ],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  },
+  {
+    "id": "T11",
+    "name": "總驗收",
+    "depends_on": [
+      "T00",
+      "T01",
+      "T02",
+      "T03",
+      "T04",
+      "T05",
+      "T06",
+      "T07",
+      "T08",
+      "T09",
+      "T10"
+    ],
+    "objective": "對同一 head 和 patch digest 重跑全套，提交實際證據，交獨立審查。",
+    "acceptance": "未接真機或未實付不作通過，缺項分列，保留 MERGE_HOLD。",
+    "write_allowlist": [],
+    "rollback": "停止此功能，保留在途證據。在獨立工作樹撤回本項 patch，資料遷移只還原已驗證副本。"
+  }
+]
