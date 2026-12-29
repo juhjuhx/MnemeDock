@@ -129,7 +129,8 @@ def exercise(args,work,env):
         find('CommunityBookExchange')
         for angle in ('1','0'):
             adb('shell','wm','user-rotation','lock',angle)
-            wait(lambda: ('SurfaceOrientation: '+angle).encode() in adb('shell','dumpsys','input'),12)
+            # Use the foreground UI rotation, not a version-specific dumpsys field.
+            wait(lambda: ui().get('rotation')==angle,20)
             time.sleep(1)
             find('CommunityBookExchange')
         print('Unsent text retained through landscape and portrait PASS',flush=True)
