@@ -13,7 +13,7 @@ def search_allowed():
     return os.getenv('DOCK_MCP')=='yes' and os.getenv('DOCK_MCP_SEARCH')=='yes'
 
 
-def handle(message):
+def handle(message,scope=None):
     method=message.get('method')
     if 'id' not in message:
         return
@@ -23,6 +23,16 @@ def handle(message):
                   serverInfo={'name':'mnemedock','version':'1.0'})
     elif method=='ping':
         data={}
+    elif scope is not None and method in ('tools/list','tools/call'):
+        try:
+            if method=='tools/list':
+                data=dict(tools=scope.tools())
+            else:
+                result=scope.call(message['id'],message.get('params',{}))
+                data=dict(content=[dict(type='text',text=json.dumps(result))])
+        except Exception:
+            data=dict(tools=[]) if method=='tools/list' else dict(
+                isError=True,content=[dict(type='text',text='Unavailable')])
     elif method=='tools/list':
         data={'tools':[dict(name='guide',description='Read a MnemeDock task guide',
                inputSchema=dict(type='object',properties={'name':{'type':'string','enum':['review','video','delivery','design','research']}},required=['name']))]}
@@ -48,11 +58,19 @@ def handle(message):
     return dict(envelope,result=data)
 
 
+def serve(reader,writer,scope=None):
+    try:
+        for line in reader:
+            try:
+                result=handle(json.loads(line),scope)
+            except Exception:
+                result={'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Invalid request'}}
+            if result:
+                print(json.dumps(result),file=writer,flush=True)
+    finally:
+        if scope is not None:
+            scope.revoke()
+
+
 if __name__=='__main__':
-    for line in sys.stdin.buffer:
-        try:
-            result=handle(json.loads(line))
-        except Exception:
-            result={'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Invalid request'}}
-        if result:
-            print(json.dumps(result),flush=True)
+    serve(sys.stdin.buffer,sys.stdout)
