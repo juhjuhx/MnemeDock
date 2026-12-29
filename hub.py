@@ -376,16 +376,17 @@ def chat(messages, route='chat', selected=None, emit=None, image=None):
                 return dict(answer=''.join(parts),model=actual,usage=usage,cost=None)
             data = json.load(response)
     except urllib.error.HTTPError as err:
-        if err.code == 401:
-            return dict(status='DISABLED', reason='401 unauthorized')
-        if err.code == 429:
-            try:
-                body = json.loads(err.read().decode() or '{}')
-            except Exception:
-                body = {}
-            return dict(status='RATE_LIMITED', retry_after=body.get('retry_after'),
-                        reason='429 rate limited')
-        return dict(status='UNKNOWN', reason='HTTP %d' % err.code)
+        with err:
+            if err.code == 401:
+                return dict(status='DISABLED', reason='401 unauthorized')
+            if err.code == 429:
+                try:
+                    body = json.loads(err.read().decode() or '{}')
+                except Exception:
+                    body = {}
+                return dict(status='RATE_LIMITED', retry_after=body.get('retry_after'),
+                            reason='429 rate limited')
+            return dict(status='UNKNOWN', reason='HTTP %d' % err.code)
     data_usage = data.get('usage') or {}
     return dict(answer=data['choices'][0]['message']['content'],model=data.get('model'),
                 usage=data_usage,
@@ -679,7 +680,7 @@ class UI(BaseHTTPRequestHandler):
                         return self.send_error(403)
             cid=obj.get('conversation')
             readonly=os.getenv('DOCK_READ_ONLY')=='yes'
-            if readonly and (op not in ('identity','turn','history','topics','jobs','inspect','models','routes','media','conversations','studio','dashboard','project','intent','capabilities','events','artifact') or (op=='studio' and 'body' in obj)):
+            if readonly and (op not in ('identity','turn','history','topics','jobs','inspect','models','chat_catalog','routes','media','conversations','studio','dashboard','project','intent','capabilities','events','artifact') or (op=='studio' and 'body' in obj)):
                 return self.send(pack(dict(status='READ_ONLY')))
             if op=='desk':
                 def write_plan(query):
@@ -762,6 +763,8 @@ class UI(BaseHTTPRequestHandler):
                     return self.send_error(403)
                 with ledger() as db:
                     result=studio.plan(db,obj)
+            elif op=='chat_catalog':
+                result=studio.chat_catalog()
             elif op=='models':
                 result=dict(builders=builder_options(),images=cap_mod.image_enabled().enabled,models=studio.choices(),default=routes()['chat'],repo=os.getenv('DOCK_REPO'))
             elif op=='routes':

@@ -2,6 +2,7 @@
 from pathlib import Path
 from urllib.request import build_opener, ProxyHandler, Request
 from capabilities import NoRedirect
+import http.client
 import json
 import math
 import os
@@ -14,6 +15,42 @@ SKILLS=ROOT/'.opencode'/'skills'
 def choices():
     default=os.getenv('MAGPIE_MODEL','')
     return list(dict.fromkeys(s.strip() for s in [default,*os.getenv('DOCK_MODELS','').split(',')] if s.strip()))[:40]
+
+
+def chat_catalog():
+    """Only an explicit host-side lookup. Never infer availability from a failed request."""
+    unavailable = dict(status='UNAVAILABLE', available=[], missing=[])
+    base = os.getenv('DOCK_API_BASE', 'http://127.0.0.1:3425/v1')
+    match = re.fullmatch(r'http://127[.]0[.]0[.]1:([1-9][0-9]{0,4})/v1/?', base)
+    if not match or int(match[1]) > 65535:
+        return unavailable
+    # A direct HTTPConnection neither follows redirects nor uses environment proxies.
+    # Do not send the Hub login, gateway credentials or any chat content.
+    conn = http.client.HTTPConnection('127.0.0.1', int(match[1]), timeout=3)
+    try:
+        conn.request('GET', '/v1/models')
+        with conn.getresponse() as response:
+            if response.status != 200:
+                return unavailable
+            body = response.read(2_000_001)
+            if len(body) > 2_000_000 or response.length:
+                return unavailable
+        data = json.loads(body)
+        if not isinstance(data, dict) or data.get('has_more') or data.get('next'):
+            return unavailable
+        rows = data.get('data')
+        if not isinstance(rows, list) or not all(
+                isinstance(row, dict) and isinstance(row.get('id'), str) and row['id'].strip()
+                for row in rows):
+            return unavailable
+        ids = {row['id'] for row in rows}
+        allowed = choices()
+        return dict(status='OK', available=[m for m in allowed if m in ids],
+                    missing=[m for m in allowed if m not in ids])
+    except (OSError, ValueError, RecursionError, http.client.HTTPException):
+        return unavailable
+    finally:
+        conn.close()
 
 
 def local_post(url,body):
