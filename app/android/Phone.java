@@ -117,20 +117,34 @@ public final class Phone extends Activity {
         text("MnemeDock  ·  "+title,23);
         ((View)box.getParent()).scrollTo(0,0);
     }
+    private void scanMac() {
+        if(prefs.contains("pending")) {
+            Toast.makeText(this,"請先核對上次未確認的內容，再更換配對",Toast.LENGTH_LONG).show();
+            return;
+        }
+        scanning=true;
+        startActivityForResult(new Intent(this,Scan.class),7);
+    }
+
     private void options() {
-        button("掃描 Mac 配對碼",()->{
-            if(prefs.contains("pending")) {
-                Toast.makeText(this,"請先核對上次未確認的內容，再更換配對",Toast.LENGTH_LONG).show();
-                return;
-            }
-            scanning=true;
-            startActivityForResult(new Intent(this,Scan.class),7);
-        });
-        if(prefs.contains("device")) button("忘記這部 Mac",()->{
-            new AlertDialog.Builder(this).setMessage("清除此手機的授權和未確認內容？已儲存的項目仍留在 Mac。")
-                    .setNegativeButton("取消",null).setPositiveButton("忘記",(d,w)->forget()).show();
-        });
-        button("進入隔離測試版",()->startActivity(new Intent(this,Client.class)));
+        boolean paired=prefs.contains("device");
+        if(!paired)button("掃描 Mac 配對碼",this::scanMac);
+        String qa="進入隔離測試版";
+        String[] options=paired?new String[]{"掃描 Mac 配對碼","忘記這部 Mac",qa}:new String[]{qa};
+        button("設定",()->new AlertDialog.Builder(this)
+                .setTitle("設定")
+                .setItems(options,(d,i)->{
+                    if(!paired || i==2) {
+                        startActivity(new Intent(this,Client.class));
+                    } else if(i==0) {
+                        scanMac();
+                    } else {
+                        new AlertDialog.Builder(this).setMessage("清除此手機的授權和未確認內容？已儲存的項目仍留在 Mac。")
+                                .setNegativeButton("取消",null).setPositiveButton("忘記",(d2,w)->forget()).show();
+                    }
+                })
+                .setNegativeButton("取消",null)
+                .show());
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);

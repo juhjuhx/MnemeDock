@@ -16,6 +16,38 @@ class Continuity(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
+    def test_legacy_inbox_mapping_and_similar_topics(self):
+        import inbox
+        with hub.ledger() as db:
+            old='c'*32
+            db.execute('INSERT INTO conversations VALUES(?,?,?)',(old,inbox.INDEX,inbox.INDEX))
+            for title in [inbox.INDEX,'mnemedock.QR2/Inbox','MnemeDock.QR20/Inbox']:
+                hub.studio.plan(db,dict(topic=title,version=0,body='[]'))
+            ordinary=c.create(db,inbox.INDEX,'d'*32)
+            self.assertEqual(c.storage(db,ordinary),'@'+ordinary)
+            self.assertEqual({r['name'] for r in c.directory(db)},
+                             {inbox.INDEX,'mnemedock.QR2/Inbox','MnemeDock.QR20/Inbox'})
+            self.assertNotIn(old,{r['id'] for r in c.directory(db)})
+            with self.assertRaises(ValueError):
+                c.storage(db,old)
+            # An actual historical chat at the reserved topic remains readable.
+            db.execute("INSERT INTO turns(id,topic,question,result) VALUES(?,?,?,'{}')",
+                       ('legacy',inbox.INDEX,'舊對話'))
+            self.assertIn(old,{r['id'] for r in c.directory(db)})
+            self.assertEqual(c.page(db,'history',old)['items'][0]['question'],'舊對話')
+
+    def test_inbox_index_items_and_parts_stay_out_of_directory(self):
+        import inbox
+        with hub.ledger() as db:
+            book=inbox.Inbox(lambda obj: hub.studio.plan(db,obj))
+            item=book.capture(dict(id='a'*32,kind='note',title='筆記',body='正文',submit=False))
+            result='稿'*40000
+            book.dispatch(dict(action='save',id=item['id'],version=item['version'],result=result))
+            self.assertGreater(db.execute('SELECT count(*) FROM projects').fetchone()[0],2)
+            self.assertEqual(c.directory(db),[])
+            self.assertEqual(db.execute('SELECT count(*) FROM conversations').fetchone()[0],0)
+            self.assertEqual(book.list()[0]['result'],result)
+
     def test_pages(self):
         with hub.ledger() as db:
             a,b = [c.create(db,'同名',x*32) for x in 'ab']

@@ -37,6 +37,11 @@ ROOT='MnemeDock.QR2/'
 INDEX=ROOT+'Inbox'
 
 
+def reserved(topic):
+    """Use the same whitespace normalization as workspace.plan."""
+    return isinstance(topic,str) and topic.strip().startswith(ROOT)
+
+
 def checked(value):
     if not value:
         raise ValueError('Invalid input or stale revision')

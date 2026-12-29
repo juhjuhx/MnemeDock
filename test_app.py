@@ -33,6 +33,34 @@ class AppTest(unittest.TestCase):
                 subprocess.run(args+['stop'],env=env,check=True,timeout=10)
                 process.wait(timeout=5)
 
+    def test_inbox_records_are_not_studio_projects(self):
+        import inbox
+        with tempfile.TemporaryDirectory() as tmp:
+            with socket.socket() as listener:
+                listener.bind(('127.0.0.1',0))
+                port=listener.getsockname()[1]
+            with self.managed(Path(tmp),port) as (_,key):
+                def call(op,**fields):
+                    c=HTTPConnection('127.0.0.1',port,timeout=5)
+                    try:
+                        c.request('POST','/api',json.dumps(dict(op=op,**fields)),
+                                  {'Authorization':key,'Origin':f'http://127.0.0.1:{port}'})
+                        response=c.getresponse()
+                        body=response.read()
+                        return json.loads(body) if response.status==200 else response.status
+                    finally:
+                        c.close()
+                item=call('desk',action='capture',id='a'*32,kind='note',
+                          title='筆記',body='正文',submit=False)
+                self.assertEqual(call('conversations'),[])
+                for topic in (inbox.INDEX,' '+inbox.INDEX+' ',inbox.ROOT+item['id']):
+                    self.assertEqual(call('studio',topic=topic,body='改寫',version=1),403)
+                cid='b'*32
+                self.assertEqual(call('create',name=inbox.INDEX,conversation=cid),dict(id=cid))
+                self.assertEqual(call('studio',conversation=cid,body='一般企劃',version=0)['body'],'一般企劃')
+                self.assertEqual(call('desk',action='list'),[item])
+                self.assertEqual(call('conversations'),[dict(id=cid,name=inbox.INDEX)])
+
     def test_session(self):
         with tempfile.TemporaryDirectory() as tmp:
             with socket.socket() as listener:
