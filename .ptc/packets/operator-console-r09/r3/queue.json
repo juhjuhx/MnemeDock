@@ -1,0 +1,161 @@
+{
+  "schema": "r09.queue/3",
+  "designBase": "73946d2d820f22fb4bd73e5a8d0f62c489424e3e",
+  "canonical": "https://github.com/juhjuhx/MnemeDock/issues/4",
+  "status": "PLANNED_NOT_DISPATCHED",
+  "windows": [
+    "00:12",
+    "05:15"
+  ],
+  "tickets": [
+    {
+      "id": "R09-C0",
+      "depends": [],
+      "role": "Astra integrate",
+      "allow": "existing #15 only",
+      "scope": "P0 404 preserve history, real chat route, #14/#15 same SHA",
+      "acceptance": "test_routes/test_continuity; no existing data loss; PR head CI",
+      "status": "NOT_RUN",
+      "receipt": null
+    },
+    {
+      "id": "R09-C1A",
+      "depends": [
+        "R09-C0"
+      ],
+      "role": "OpenCode UI writer (DSH fallback if actual available)",
+      "allow": "index.html,desk.html,test_mobile.py,test_continuity.py",
+      "scope": "navigation/draft/sidebar/composer/CSS/model buttons real handlers, one UI writer",
+      "acceptance": "same-name IDs; drafts; IME; responsive 360/390/412/1024/1440; no send on navigate",
+      "status": "NOT_RUN",
+      "receipt": null
+    },
+    {
+      "id": "R09-C1B",
+      "depends": [
+        "R09-C0"
+      ],
+      "role": "DSH backend writer or verified OpenCode (exclusive)",
+      "allow": "hub.py,continuity.py,capabilities.py,test_routes.py,test_hub.py",
+      "scope": "catalog/role diagnostics/config CAS, same-trust history, cross-provider approval; don't touch index.html",
+      "acceptance": "404 old model, role config readback, stale rev, cross-scope deny, same trust context, reconnect 0",
+      "status": "NOT_RUN",
+      "receipt": null
+    },
+    {
+      "id": "R09-C1I",
+      "depends": [
+        "R09-C1A",
+        "R09-C1B"
+      ],
+      "role": "Astra integrate with returned UI lease",
+      "allow": "index.html,hub.py,assigned tests",
+      "scope": "real UI/backend integration; actual buttons, host API, no shadow config",
+      "acceptance": "click + readback, actual model requested/reported, 1 synthetic call approved",
+      "status": "NOT_RUN",
+      "receipt": null
+    },
+    {
+      "id": "R09-C2A",
+      "depends": [
+        "R09-C0"
+      ],
+      "role": "OpenCode real plugin worker",
+      "allow": "reviewed plugin dir, dock_mcp.py only with exclusive lease,test_capabilities.py",
+      "scope": "Paseo 0.23.0 native SDK/narrow bridge + safe plugin read-only ticket",
+      "acceptance": "exact SDK typecheck, synthetic scope, true native authorized probe, no raw credentials",
+      "status": "NOT_RUN",
+      "receipt": null
+    },
+    {
+      "id": "R09-C2B",
+      "depends": [
+        "R09-C0"
+      ],
+      "role": "DSH or OMO verified, exclusive dispatch writer",
+      "allow": "dispatch.py,worker.py,new adapter module,test_dispatch_acceptance.py,test_mira_contract.py",
+      "scope": "Paseo adapter and registry, truthful Devin/Mira/Orca/OpenCode/DSH/Hermes capability states, no mock receipts",
+      "acceptance": "unknown same op lookup; 2 approval race 1 call; unsupported fail closed; actual adapter session/receipt",
+      "status": "NOT_RUN",
+      "receipt": null
+    },
+    {
+      "id": "R09-C2I",
+      "depends": [
+        "R09-C2A",
+        "R09-C2B",
+        "R09-C1I"
+      ],
+      "role": "Astra integrates through returned UI lease",
+      "allow": "index.html,plugin adapter interface,test_routes.py",
+      "scope": "Probe/Catalog/Test/Save/Disconnect real connection actions and manual picker",
+      "acceptance": "stale/error, deny zero side effect, actual probe and worker status/receipt",
+      "status": "NOT_RUN",
+      "receipt": null
+    },
+    {
+      "id": "R09-C3A",
+      "depends": [
+        "R09-C0"
+      ],
+      "role": "DSH core writer (leases from C1B if overlap)",
+      "allow": "ledger.py,new memory module,test_ledger.py,new scoped tests",
+      "scope": "R2 additive SQLite profile/facts/review/FTS, provenance/tombstone/export; single DB",
+      "acceptance": "legacy migration backup restore, explicit vs inferred, conflict, CAS, wrong scope deny, forget/indexing",
+      "status": "NOT_RUN",
+      "receipt": null
+    },
+    {
+      "id": "R09-C3B",
+      "depends": [
+        "R09-C3A",
+        "R09-C1I"
+      ],
+      "role": "OpenCode UI after C1A lease returned",
+      "allow": "index.html,desk.html,UI tests",
+      "scope": "profile, proposals, project/skills, edit/approve/reject/forget/export, context preview",
+      "acceptance": "real browser edit+readback, mobile sheet, scoped preview, no ghost controls",
+      "status": "NOT_RUN",
+      "receipt": null
+    },
+    {
+      "id": "R09-C3H",
+      "depends": [
+        "R09-C3A"
+      ],
+      "role": "Hermes document and synthetic fixture writer",
+      "allow": "docs/synthetic fixtures only",
+      "scope": "profile/skill proposal and acceptance examples no private data",
+      "acceptance": "actual artifact/hash + independent review",
+      "status": "NOT_RUN",
+      "receipt": null
+    },
+    {
+      "id": "R09-C3C",
+      "depends": [
+        "R09-C3A",
+        "R09-C2I"
+      ],
+      "role": "Astra coordinates DSH bridge after C2A/C1B leases returned",
+      "allow": "hub.py,dock_mcp.py,memory module,policy.py,test_policy.py,test_routes.py",
+      "scope": "bounded context and approved skill version/digest, cross-provider consent and one actual proposal loop",
+      "acceptance": "top6/4K chars cap, same conversation no extra sends, deny=0, stale skills, rollback",
+      "status": "NOT_RUN",
+      "receipt": null
+    },
+    {
+      "id": "R09-C4",
+      "depends": [
+        "R09-C2I",
+        "R09-C3B",
+        "R09-C3C"
+      ],
+      "role": "Astra QA hosted CI",
+      "allow": "QA fixture/workflow if authorized",
+      "scope": "real M1/Android QR, reconnect/rotation/IME/toggle route+worker, preserve DB, 72h observation",
+      "acceptance": "same SHA hosted CI, exact assets, phone physical receipt, 72h; missing explicit pending",
+      "status": "NOT_RUN",
+      "receipt": null
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+/* R3 reference supplement AFTER r2/workbench-tokens.css; not integrated/browser-rendered yet. */
+.dock-controlbar{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap;min-width:0}
+.dock-controlbar .dock-action{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);font-weight:550;min-width:var(--touch);max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.dock-model-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--s1);min-width:0}
+.dock-model-summary strong,.dock-row .dock-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dock-model-summary small,.dock-secondary{font-size:var(--fs-meta);color:var(--dock-muted);line-height:1.4}
+.dock-connection{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s3);align-items:start;border:1px solid var(--dock-border);border-radius:var(--r2);background:var(--dock-panel);padding:var(--s3);min-width:0}
+.dock-reason,.dock-message,.dock-provenance,.dock-evidence{overflow-wrap:anywhere;min-width:0;white-space:pre-wrap}
+.dock-connection[data-state=error]{border-inline-start:4px solid var(--dock-error)}
+.dock-connection[data-state=warn]{border-inline-start:4px solid var(--dock-warn)}
+.dock-connection[data-state=verified]{border-inline-start:4px solid var(--dock-good)}
+.dock-message[data-role=user]{margin-inline-start:auto;max-inline-size:min(85%,620px);background:var(--dock-panel);border:1px solid var(--dock-border);padding:var(--s3);border-radius:var(--r2)}
+.dock-message[data-role=assistant]{max-inline-size:100%;padding-block:var(--s3)}
+.dock-page-head{display:flex;justify-content:space-between;gap:var(--s3);align-items:flex-start;flex-wrap:wrap}
+.dock-page-head h1{font-size:var(--fs-title);line-height:1.3;margin:0}
+.dock-panel-group{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--s3);min-width:0}
+.dock-form-actions{position:sticky;bottom:0;display:flex;gap:var(--s2);justify-content:flex-end;flex-wrap:wrap;padding-block:var(--s3);background:var(--dock-panel);border-top:1px solid var(--dock-border)}
+.dock-evidence{font:var(--fs-meta)/1.5 ui-monospace,monospace;border:1px solid var(--dock-border);border-radius:var(--r1);padding:var(--s3);overflow:auto;max-height:40dvh}
+.dock-tabs{display:flex;gap:var(--s1);flex-wrap:wrap;border-bottom:1px solid var(--dock-border)}
+.dock-tabs [role=tab]{min-height:var(--touch);padding:var(--s2) var(--s3);border:0;border-bottom:2px solid transparent;color:var(--dock-muted);background:transparent}
+.dock-tabs [role=tab][aria-selected=true]{color:var(--dock-ink);border-bottom-color:var(--dock-primary);font-weight:650}
+.dock-workbench :is(button,input,select,textarea,a):focus-visible{outline:3px solid var(--dock-focus);outline-offset:2px}
+.dock-input textarea{resize:none;min-block-size:3.25rem;max-block-size:11.25rem;overflow:auto}
+.dock-state{display:inline-flex;align-items:center;gap:var(--s1);font-size:var(--fs-meta);white-space:normal}
+.dock-state::before{content:"";width:10px;height:10px;border:2px solid currentColor;border-radius:50%;flex:none}
+.dock-state[data-state=verified]{color:var(--dock-good)}
+.dock-state[data-state=unknown],.dock-state[data-state=blocked]{color:var(--dock-warn)}
+.dock-state[data-state=error]{color:var(--dock-error)}
+@media(max-width:700px){
+.dock-toolbar .dock-action{min-width:48px;min-height:48px;max-width:100%;overflow:visible;text-overflow:clip}
+.dock-toolbar .dock-model-summary{flex:1 1 9rem}
+.dock-controlbar .dock-action{min-block-size:48px;padding:6px 8px}
+.dock-connection{grid-template-columns:minmax(0,1fr)}
+.dock-connection .dock-controlbar{justify-content:flex-start}
+.dock-mobile-nav .dock-action{flex:1 1 0;min-height:48px;font-size:13px;padding:6px 3px}
+.dock-dialog{width:calc(100vw - 16px);max-width:none;max-height:88dvh;padding:12px;box-sizing:border-box}
+.dock-form-actions{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+}
+@media(max-width:360px){.dock-model-summary small{font-size:12px}.dock-toolbar{gap:4px}.dock-title{max-width:100%;white-space:normal}}
+@media(prefers-reduced-motion:reduce){.dock-workbench :is(*,*::before,*::after){scroll-behavior:auto;transition-duration:.001ms;animation-duration:.001ms}}

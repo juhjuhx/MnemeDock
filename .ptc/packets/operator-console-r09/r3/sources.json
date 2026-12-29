@@ -1,0 +1,59 @@
+{
+  "capture": "2026-12-29T21:06:00+08:00",
+  "main": "73946d2d820f22fb4bd73e5a8d0f62c489424e3e",
+  "r1": "d2e0c0fe1d16f9d4d70e61377aa4aef84adb6203",
+  "r2": "c546d9d09a1f9617cd4a21b180c865e75ca277c0",
+  "canonicalComments": [
+    "8172110650",
+    "8172619916",
+    "8177217118",
+    "8178181937",
+    "8184937320",
+    "8185319049"
+  ],
+  "upstreams": [
+    {
+      "id": "Paseo",
+      "ref": "fc41231441ead66050e0158499a823b1e9ffa8d0",
+      "url": "https://github.com/getpaseo/paseo/tree/v0.23.0",
+      "docs": [
+        "public-docs/reference/cli.md",
+        "public-docs/mcp.md",
+        "public-docs/plugins/index.md"
+      ],
+      "local": "0.23.0 --help actual run/send/provider read-only"
+    },
+    {
+      "id": "Orca",
+      "ref": "v1.4.326",
+      "url": "https://github.com/stablyai/orca/blob/v1.4.326/docs/site/content/docs/cli/reference.mdx",
+      "local": "NOT_IN_PATH"
+    },
+    {
+      "id": "Mira-Go",
+      "ref": "c0c5b5e8f2342fb80eb23bb65383ea8f24e97f59",
+      "url": "https://github.com/openmir-io/mira/tree/c0c5b5e8f2342fb80eb23bb65383ea8f24e97f59",
+      "local": "NOT_IN_PATH"
+    },
+    {
+      "id": "Mira-Rust",
+      "ref": "703056b7469631beebde3018ff0dba9593bc0e95",
+      "url": "https://github.com/runmira/mira/tree/703056b7469631beebde3018ff0dba9593bc0e95",
+      "local": "NOT_IN_PATH"
+    },
+    {
+      "id": "Devin",
+      "url": "https://docs.devin.ai/cli/reference/commands",
+      "mcp": "https://docs.devin.ai/cli/extensibility/mcp/configuration",
+      "local": "NOT_IN_PATH"
+    },
+    {
+      "id": "OMO",
+      "ref": "da0b18de056463823b6dc6b7de5802b7324a4a06",
+      "url": "https://github.com/code-yeongyu/oh-my-openagent",
+      "local": "PATH detected; no version/auth/real run verified"
+    }
+  ],
+  "design": "R2 sources.json pins Ant Design X, Tencent TDesign, Material Web, Hermes, Letta, Mem0; R1 pins assistant-ui, Radix, Floating UI, TanStack Virtual, Sonner. R3 layers same tokens, no upstream code copied.",
+  "boundary": "Public references only; private skill archive remains private."
+}

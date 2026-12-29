@@ -1,0 +1,2 @@
+# R09 r3 preparation receipt
+2026-12-29 Taipei 21:14, M1 actual Node local isolated fixture: node --test checks/resume-contract.test.mjs (temporary isolated copy, no daemon/model). 24 tests, 24 passed, 0 failed/skipped. Captured source repo 73946d2d; R2 parent preserved. This verifies pure resume decisions only. CSS not integrated/rendered; native provider/agent/SQL/actual UI/physical Android NOT_EXECUTED in this packet. M1 PATH probe and Paseo v0.23.0 help read only. No premature Astra dispatch; 00:12 and 05:15 scheduled actual future sender.
