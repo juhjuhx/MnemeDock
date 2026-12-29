@@ -82,6 +82,10 @@ main{background:white}aside{background:var(--paper)}#rail{padding:22px 18px;back
 #detail .repeat{margin-top:18px;padding:12px;border:1px dashed #b9c9c0;border-radius:10px}
 #detail .repeat button{font-weight:600;border-color:#6d9988}
 #detail code{font-size:12px}
+#builderRow{padding:0 6px 8px}
+#builderRow label{display:flex;align-items:center;gap:8px;font-weight:600}
+#builderRow select{min-width:0;flex:1;min-height:44px}
+#builderCost{display:block;margin-top:4px;line-height:1.45}
 #out .joblink{white-space:normal;text-align:left}
 @media(max-width:1050px){#rail button,#detail summary{min-height:44px}#rail #back{top:0;background:white}}
 </style>
@@ -103,6 +107,10 @@ main{background:white}aside{background:var(--paper)}#rail{padding:22px 18px;back
 <div id="sources"></div><div id="out" aria-live="polite" class="chat"></div></div></div>
 <section><div id="tools" class="row"><select id="mode" aria-label="工作模式"><option value="chat">聊天</option><option value="research">研究</option><option id="gen" value="generate" disabled>生圖</option></select>
 <input type="file" id="upload" hidden accept=".txt,.md,.csv,.json,.srt,image/jpeg,image/png"><button id="attach">附件</button><button id="remove" hidden></button><button id="search">查資料</button><button id="list">整理待辦</button><button id="edit">企劃本</button></div>
+<div id="builderRow" hidden>
+<label>請求執行器 <select id="builder" aria-label="請求執行器"><option value="">主機預設</option></select></label>
+<small id="builderCost" role="status">儲存草稿不執行，須由主機批准。</small>
+</div>
 <form><input id="repo" placeholder="owner/repo" aria-label="儲存庫"><input id="pr" type="number" min="1" placeholder="PR 編號" aria-label="PR">
 <input id="sha" placeholder="完整 base SHA" aria-label="SHA"><textarea id="message" rows="3" aria-label="內容"></textarea>
 <button>送出</button></form>
@@ -203,14 +211,29 @@ function select(i){
  tab=i;clear();btn.disabled=disconnected||readonly&&[0,3].includes(tab);el('#hero').hidden=i!==0;out.className=i===0?'chat':''
  el('#sessions').hidden=el('#tools').hidden=i!==0
  el('#tip').textContent=tabs[i][2];btn.textContent=tabs[i][3]
+ el('#builderRow').hidden=i!==3
  el('#repo').hidden=![2,3].includes(i);el('#pr').hidden=i!==2;el('#sha').hidden=i!==3
  q.hidden=i===2||i===4;q.value='';q.placeholder=tabs[i][4]||''
  el('nav').childNodes.forEach((b,j)=>b.className=j===i?'on':'');return true
 }
 tabs.forEach(([name],i)=>{let b=node(el('nav'),'button',name);b.onclick=()=>{if(i===0)return returnChat();select(i)}})
 function bottom(){el('#scroll').scrollTop=el('#scroll').scrollHeight}
+function showBuilders(options){
+ const picker=el('#builder'),previous=picker.value
+ picker.replaceChildren()
+ if(!options.length)node(picker,'option','主機預設').value=''
+ for(const x of options)node(picker,'option',x.worker+(x.configured?' · 主機設定':' · 只提出請求')).value=x.worker
+ if(options.some(x=>x.worker===previous))picker.value=previous
+ picker.onchange=()=>{
+ const selected=options.find(x=>x.worker===picker.value)
+ const budget=selected?.budget==='provider_free_label'?'模型標示免費，仍須核對額度':'費用未確認'
+ el('#builderCost').textContent=budget+'。只建立本機修改草稿，須由主機核對路由及批准。'
+ }
+ picker.onchange()
+}
 async function models(){
  const data=await api('models'),m=el('#model'),old=m.value
+ showBuilders(data.builders||[])
  el('#gen').disabled=!data.images
  m.replaceChildren()
  node(m,'option',data.default||'未設定模型').value=''
@@ -300,7 +323,7 @@ select(0)
 el('#lock').onclick=()=>{el('#key').value='';q.value='';saved=script.value;clear();location.reload()}
 for(const id of ['#repo','#pr'])el(id).oninput=clear
 topic.oninput=()=>{choose('');fresh=true;clear()}
-el('#key').oninput=()=>{disconnected=false;btn.disabled=false;fresh=false;operation='';clear();resetRail();el('#repos').replaceChildren();el('#state').textContent='尚未連線';el('#state').className='';el('#topics').replaceChildren();el('#model').replaceChildren(new Option('預設模型',''));el('#proof').replaceChildren();el('#repo').value=el('#sha').value='';if(host){q.value='';topic.value='日常';file.value='';file.onchange()}host='';cid='';pending=null;readonly=false;selectedRepo=selectedBase='';el('#recent').replaceChildren();el('#studio').hidden=true;script.value=saved=''}
+el('#key').oninput=()=>{showBuilders([]);disconnected=false;btn.disabled=false;fresh=false;operation='';clear();resetRail();el('#repos').replaceChildren();el('#state').textContent='尚未連線';el('#state').className='';el('#topics').replaceChildren();el('#model').replaceChildren(new Option('預設模型',''));el('#proof').replaceChildren();el('#repo').value=el('#sha').value='';if(host){q.value='';topic.value='日常';file.value='';file.onchange()}host='';cid='';pending=null;readonly=false;selectedRepo=selectedBase='';el('#recent').replaceChildren();el('#studio').hidden=true;script.value=saved=''}
 async function api(op,args={}){
  if(disconnected&&['create','draft','repeat_draft','decide','assess','withdraw','request_work','search','studio'].includes(op))throw Error()
  const r=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op,host,...args})})
@@ -657,7 +680,8 @@ el('form').onsubmit=e=>{
  let data
  if(tab===3){
  const conversation=await ensureConversation(),sha=el('#sha').value.trim()
- const body=JSON.stringify([conversation,repo,sha,text])
+ const worker=el('#builder').value||undefined
+ const body=JSON.stringify([conversation,repo,sha,text,worker])
  if(!operation||draftBody!==body){
  const hash=await draftHash(body)
  const key='draft:'+host+conversation
@@ -665,7 +689,7 @@ el('form').onsubmit=e=>{
  operation=saved?.[0]===hash?saved[1]:uuid();draftBody=body
  sessionStorage.setItem(key,hash+'.'+operation)
  }
- data=await api('draft',{repo,sha,goal:text,operation,conversation,reuse:true})
+ data=await api('draft',{repo,sha,goal:text,operation,conversation,reuse:true,worker})
  }else if(tab===4){
  const page=await pageOf('jobs',cid||null)
  data=page.items;data.before=page.before
@@ -680,7 +704,7 @@ el('form').onsubmit=e=>{
  }else{
  if(tab===3&&data.id){
  const item=JSON.parse(data.payload)
- node(out,'pre',data.state+' · '+data.id.slice(0,10)+'\n'+item.repo+' · '+item.base+'\n'+item.goal)
+ node(out,'pre',data.state+' · '+item.worker+' · '+data.id.slice(0,10)+'\n'+item.repo+' · '+item.base+'\n'+item.goal)
  jobLink(out,data)
  await orders(cid);await inspectOrder(data.id)
  node(out,'button','工單清單').onclick=()=>{if(select(4))el('form').requestSubmit()}
@@ -694,6 +718,7 @@ function renderJob(a,job,phase=job.state){
  a.dataset.order=job.id
  a.replaceChildren()
  node(a,'small',item.repo+' · '+job.id.slice(0,10)+' · '+(stages[phase]||phase)+' · '+phase)
+ node(a,'small','執行器 '+item.worker)
  node(a,'p',item.goal)
  jobLink(a,job)
  progress(a,job.id)
@@ -753,7 +778,7 @@ function repeatOption(box,id,item){
  const next=await api('repeat_draft',{job_id:id,conversation:cid})
  if(!next.id){node(panel,'p','無法另開，請核對原單狀態及主機執行器。');return}
  const spec=JSON.parse(next.payload)
- const body=JSON.stringify([cid,spec.repo,spec.base,spec.goal])
+ const body=JSON.stringify([cid,spec.repo,spec.base,spec.goal,spec.worker])
  draftBody=body;operation=spec.operation
  const hash=await draftHash(body)
  sessionStorage.setItem('draft:'+host+cid,hash+'.'+operation)

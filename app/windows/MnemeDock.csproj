@@ -4,7 +4,7 @@
  <TargetFramework>net8.0-windows</TargetFramework>
  <UseWindowsForms>true</UseWindowsForms>
  <RuntimeIdentifier>win-x64</RuntimeIdentifier>
- <Version>0.4.1</Version>
+ <Version>0.4.2</Version>
  <ApplicationIcon>dock.ico</ApplicationIcon>
 </PropertyGroup>
 <ItemGroup>

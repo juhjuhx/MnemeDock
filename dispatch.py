@@ -1,6 +1,8 @@
 """Two-person/device confirmation for a single host-selected job. No network listener here."""
 from dataclasses import asdict, dataclass
 import math
+import re
+from types import MappingProxyType
 import hashlib
 import json
 import os
@@ -131,6 +133,48 @@ def invalidate_pending(db):
     db.execute('BEGIN IMMEDIATE')
     for row in db.execute("SELECT job FROM gates WHERE phase IN ('WAITING','APPROVED')").fetchall():
         stop(db,row[0])
+
+
+# Only host-selected direct adapters. No discovery or automatic fallback.
+_WORKERS = MappingProxyType({
+    'codex': ('codex','exec','--sandbox','workspace-write'),
+    'opencode': ('opencode','run'),
+})
+
+
+def agent_options(configured, provider, model, requests=()):
+    """A request is not permission to execute. Never expose route credentials."""
+    out=[]
+    for worker in _WORKERS:
+        if worker!=configured and worker not in requests:
+            continue
+        free_label=(worker==configured=='opencode' and provider=='magpie'
+                    and isinstance(model,str) and model.endswith(':free'))
+        out.append(dict(worker=worker,configured=worker==configured,
+                        budget='provider_free_label' if free_label else 'unknown',
+                        requires_approval=True))
+    return sorted(out,key=lambda option:not option['configured'])
+
+
+@dataclass(frozen=True)
+class DirectRequest:
+    worker: str
+    provider: str
+    model: str
+    prompt: str
+
+    def argv(self) -> list[str]:
+        base = _WORKERS.get(self.worker)
+        if base is None:
+            raise ValueError('Unknown agent or provider')
+        if not self.model or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./:-]{0,199}',self.model):
+            raise ValueError('Set MAGPIE_BUILD_MODEL to a gateway model ID')
+        target = self.model
+        if self.worker == 'opencode':
+            if not re.fullmatch(r'[a-zA-Z0-9_-]+',self.provider):
+                raise ValueError('Unknown agent or provider')
+            target = self.provider+'/'+self.model
+        return [*base,'--model',target,self.prompt]
 
 
 class DirectRunner:

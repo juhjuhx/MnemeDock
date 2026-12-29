@@ -110,7 +110,7 @@ def exercise(args,work,env):
         launch()
         find('工單與回執',True)
         time.sleep(1)
-        find('DRAFT')
+        find('未批准 · DRAFT')
         find('synthetic only')
         with sqlite3.connect(work/'orders.sqlite') as db:
             (job,)=db.execute('SELECT id FROM jobs').fetchall()
@@ -119,9 +119,17 @@ def exercise(args,work,env):
             db.execute('UPDATE jobs SET state=?,receipt=?',('DONE','{"summary":"fixture-complete"}'))
         find('重新整理',True)
         time.sleep(1)
-        find('fixture-complete')
+        find('摘要　fixture-complete')
         find(job[0])
         print('Keystore reconnect, same ID, draft and synthetic receipt PASS',flush=True)
+        with sqlite3.connect(work/'orders.sqlite') as db:
+            db.execute("UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE',receipt=NULL WHERE id=?",job)
+        find('重新整理',True)
+        find('未知狀態，請勿重試')
+        find(job[0])
+        with sqlite3.connect(work/'orders.sqlite') as db:
+            assert db.execute('SELECT id,state,receipt FROM jobs').fetchall()==[(job[0],'UNKNOWN_EXTERNAL_STATE',None)]
+        print('UNKNOWN read-only refresh PASS',flush=True)
         adb('shell','am','start','-W','-a','android.intent.action.SEND','-t','text/plain',
             '--es','android.intent.extra.TEXT','CommunityBookExchange','-n',package+'/.Phone')
         time.sleep(2)

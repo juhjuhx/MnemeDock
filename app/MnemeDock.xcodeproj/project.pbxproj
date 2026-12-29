@@ -9,7 +9,7 @@
  B1 = {isa = XCConfigurationList; buildConfigurations = (E1,); defaultConfigurationName = Release; };
  B2 = {isa = XCConfigurationList; buildConfigurations = (E2,); defaultConfigurationName = Release; };
  E1 = {isa = XCBuildConfiguration; name = Release; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SWIFT_VERSION = 5.0; CLANG_ENABLE_MODULES = YES; }; };
- E2 = {isa = XCBuildConfiguration; name = Release; buildSettings = { GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; PRODUCT_NAME = MnemeDock; MARKETING_VERSION = 0.4.1; CURRENT_PROJECT_VERSION = 5; PRODUCT_BUNDLE_IDENTIFIER = io.github.juhjuhx.mnemedock.internalqa; TARGETED_DEVICE_FAMILY = "1,2"; }; };
+ E2 = {isa = XCBuildConfiguration; name = Release; buildSettings = { GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; PRODUCT_NAME = MnemeDock; MARKETING_VERSION = 0.4.2; CURRENT_PROJECT_VERSION = 6; PRODUCT_BUNDLE_IDENTIFIER = io.github.juhjuhx.mnemedock.internalqa; TARGETED_DEVICE_FAMILY = "1,2"; }; };
  C1 = {isa = PBXFileReference; path = Client.swift; sourceTree = "<group>"; lastKnownFileType = sourcecode.swift; };
  C2 = {isa = PBXFileReference; path = iOS.swift; sourceTree = "<group>"; lastKnownFileType = sourcecode.swift; };
  C3 = {isa = PBXFileReference; path = connect.html; sourceTree = "<group>"; lastKnownFileType = text.html; };
