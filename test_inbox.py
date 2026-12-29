@@ -34,6 +34,22 @@ class Inbox(unittest.TestCase):
         self.assertEqual(self.store.get(done['id'],done['version']),done)
         self.assertEqual(self.store.list(),[revised])
 
+    def test_private_phone_summaries(self):
+        import json
+        for n in range(14):
+            row=self.store.capture(dict(self.req,id=f'{n:032x}'))
+            self.store.dispatch(dict(action='save',id=row['id'],version=row['version'],result='字'*200000))
+        encoded=lambda data:len(json.dumps(data,ensure_ascii=False).encode())
+        self.assertGreater(encoded(self.store.list()),8000000)
+        rows=self.store.list(summary=True)
+        self.assertLess(encoded(rows),16000)
+        self.assertEqual(len(rows),14)
+        self.assertEqual(set(rows[0]),{'id','version','status','kind','title'})
+        detail=self.store.get(rows[-1]['id'])
+        self.assertEqual(detail['result'],'字'*200000)
+        self.assertEqual({k:detail[k] for k in rows[-1]},rows[-1])
+        self.assertFalse(self.store.list(20,summary=True))
+
     def test_unknown(self):
         item=self.store.capture(dict(self.req,submit=True))
         act=dict(action='run',id=item['id'],version=item['version'],confirmed=True)

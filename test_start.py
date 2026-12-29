@@ -47,3 +47,11 @@ class Start(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hub.launch(key,True,True)
             proc.assert_called_once()
+
+
+class WindowsShortcutTests(unittest.TestCase):
+    def test_both_interpreters_keep_the_mode(self):
+        from pathlib import Path
+        for mode in ('setup','work'):
+            code=Path(__file__).with_name(mode.title()+'.cmd').read_text()
+            self.assertIn(f'(python -X utf8 launch.py --{mode}) else (py -3 -X utf8 launch.py --{mode})',code)

@@ -20,11 +20,16 @@ final class Capture {
     private final Phone phone;
     private final EditText title,body;
     private final Spinner kind;
-    private final String id=UUID.randomUUID().toString().replace("-","");
+    private final String id;
     private boolean reading;
 
     Capture(Phone phone, LinearLayout box, String shared) {
+        this(phone, box, shared, null);
+    }
+
+    Capture(Phone phone, LinearLayout box, String shared, Draft draft) {
         this.phone=phone;
+        id=draft==null ? UUID.randomUUID().toString().replace("-","") : draft.id;
         title=field("標題（選填）",100,1);
         body=field("想法或任務",LIMIT,4);
         kind=new Spinner(phone);
@@ -33,7 +38,13 @@ final class Capture {
         box.addView(kind);
         box.addView(title);
         box.addView(body);
-        if(shared!=null)append(shared);
+        if(draft!=null) {
+            title.setText(draft.title);
+            body.setText(draft.body);
+            kind.setSelection(draft.kind);
+        } else if(shared!=null) {
+            append(shared);
+        }
         phone.button("儲存草稿",()->save(false));
         phone.button("送交主機批准",()->save(true));
         phone.button("貼上文字",this::paste);
@@ -120,5 +131,17 @@ final class Capture {
                 phone.runOnUiThread(()->{ reading=false; if(phone.editor==this)warn("請選擇 48 KB 以內的 UTF-8 文字檔"); });
             }
         });
+    }
+
+    static final class Draft {
+        final String id, title, body;
+        final int kind;
+        Draft(String id, String title, String body, int kind) {
+            this.id=id; this.title=title; this.body=body; this.kind=kind;
+        }
+    }
+
+    Draft snapshot() {
+        return new Draft(id, title.getText().toString(), body.getText().toString(), kind.getSelectedItemPosition());
     }
 }

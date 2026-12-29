@@ -116,6 +116,17 @@ class DirectPhoneTests(unittest.TestCase):
                 state.handle('/read',token,dict(op='inbox',before=offset,action='run'),link)
             self.assertEqual(received,[dict(op='inbox',before=n) for n in (0,20,0)])
 
+    def test_detail_is_scoped_to_an_item(self):
+        with tempfile.TemporaryDirectory() as path:
+            received=[]
+            state=Pairing(Path(path),received.append)
+            token=state.handle('/pair',state.invite().split(':')[-1],{})['device']
+            for bad in ('', '../index', 'a'*31, None):
+                with self.assertRaises(PermissionError):
+                    state.handle('/read',token,dict(op='inbox_item',id=bad))
+            state.handle('/read',token,dict(op='inbox_item',id='f'*32,action='run'))
+            self.assertEqual(received,[dict(op='inbox_item',id='f'*32)])
+
     def test_network_scope_and_rotation(self):
         from app.phone import private_link
         with tempfile.TemporaryDirectory() as path:

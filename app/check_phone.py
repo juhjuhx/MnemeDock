@@ -32,7 +32,10 @@ def exercise(args,work,env):
     def find(title,tap=False):
         matches=[]
         def visible():
-            matches[:] = [node for node in ui().iter('node') if title in node.get('text','')]
+            # The first-use explanation also contains 設定. Only tap a live control.
+            matches[:] = [node for node in ui().iter('node')
+                          if title in node.get('text','') and
+                          (not tap or (node.get('clickable')=='true' and node.get('enabled')=='true'))]
             return bool(matches)
         try:
             wait(visible,20)
@@ -118,6 +121,14 @@ def exercise(args,work,env):
         adb('shell','am','start','-W','-a','android.intent.action.SEND','-t','text/plain',
             '--es','android.intent.extra.TEXT','CommunityBookExchange','-n',package+'/.Phone')
         time.sleep(2)
+        # Only the disposable AVD. Rotation must retain the editor, not submit it.
+        find('CommunityBookExchange')
+        for angle in ('1','0'):
+            adb('shell','wm','user-rotation','lock',angle)
+            wait(lambda: ('SurfaceOrientation: '+angle).encode() in adb('shell','dumpsys','input'),12)
+            time.sleep(1)
+            find('CommunityBookExchange')
+        print('Unsent text retained through landscape and portrait PASS',flush=True)
         find('送交主機批准',True)
         find('確認送交',True)
         time.sleep(3)
@@ -150,9 +161,9 @@ def exercise(args,work,env):
             for n in range(22):
                 saved=seed.capture(dict(id='%032x'%(n+1),kind='note',submit=False,
                                         title='Archive%02d'%n,body='archived note'))
-                if n==0:
+                if n==0 or n>=8:
                     seed.dispatch(dict(action='save',id=saved['id'],version=saved['version'],
-                                       result='earlier document'))
+                                       result='earlier document' if n==0 else '字'*200000))
             assert len(seed.list())==20 and len(seed.list(20))==3
         find('重新整理',True)
         find('較早記錄',True)
@@ -164,7 +175,7 @@ def exercise(args,work,env):
         find('確認送交',True)
         find('PENDING · Archive01')
         find('較新記錄',True)
-        find('DRAFT · Archive21')
+        find('DONE · Archive21')
         with sqlite3.connect(work/'orders.sqlite') as fixture:
             seed=inbox.Inbox(lambda query:workspace.plan(fixture,query))
             previous=seed.list(20)
