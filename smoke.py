@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
     env={k:os.environ[k] for k in ('PATH','SYSTEMROOT','TEMP','TMP','LANG') if k in os.environ}
     entry=['hub.py'] if '--http-only' in sys.argv else ['-c',fixture]
     p=subprocess.Popen([sys.executable,'-B',*entry],stdout=subprocess.PIPE,text=True,
-                       env=dict(env,DOCK_TEST_PORT="0",HOME=d,DOCK_HOME=d,DOCK_API_BASE=base,WEB_SEARCH_ENABLED="1",
+                       env=dict(env,DOCK_DRAFT_WORKERS='codex',DOCK_TEST_PORT="0",HOME=d,DOCK_HOME=d,DOCK_API_BASE=base,WEB_SEARCH_ENABLED="1",
                                 DOCK_IMAGE_BASE=base,DOCK_ALLOW_IMAGES='yes',DOCK_IMAGE_MODEL='demo',MAGPIE_MODEL='demo'))
     try:
         address,_,token=p.stdout.readline().split()
@@ -146,9 +146,14 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             assert page.input_value('#message')=='繼續'
             page.fill('#repo','owner/project')
             page.fill('#sha','c'*40)
+            page.select_option('#builder','codex')
+            assert '費用未確認' in page.inner_text('#builderCost')
+            assert page.evaluate('document.body.scrollWidth<=360')
+            if os.getenv('TEST_EVIDENCE'):
+                page.locator('section').screenshot(path=Path(os.environ['TEST_EVIDENCE'])/'builder-360.png')
             page.fill('#message','check docs')
             page.click('form button')
-            page.wait_for_selector('pre:has-text("DRAFT")')
+            page.wait_for_selector('pre:has-text("DRAFT"):has-text("codex")')
             page.click('#queue')
             page.click('form button')
             page.wait_for_selector('article:has-text("DRAFT")')

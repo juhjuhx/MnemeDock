@@ -65,6 +65,29 @@ class Acceptance(unittest.TestCase):
             run.assert_not_called()
         self.assertEqual(hub.preview(self.job)['state'],'REQUESTED')
 
+    def test_builder_choice_only_requests_an_allowed_worker(self):
+        import json
+        os.environ['DOCK_DRAFT_WORKERS']=''
+        with self.assertRaises(ValueError):
+            hub.prepare('a/b','a'*40,'fixture',worker='codex')
+        os.environ.update(DOCK_DRAFT_WORKERS='codex,unknown',MAGPIE_BUILD_MODEL='demo:free')
+        options=hub.builder_options()
+        self.assertEqual([x['worker'] for x in options],['opencode','codex'])
+        self.assertTrue(all(x['requires_approval'] for x in options))
+        self.assertEqual([x['budget'] for x in options],['provider_free_label','unknown'])
+        self.assertEqual([x['configured'] for x in options],[True,False])
+        self.assertNotIn('demo',json.dumps(options))
+        with self.assertRaises(ValueError):
+            hub.prepare('a/b','a'*40,'fixture',worker='unknown')
+        choice=hub.prepare('a/b','a'*40,'fixture',worker='codex')
+        self.assertEqual(choice['state'],'DRAFT')
+        self.assertEqual(json.loads(choice['payload'])['worker'],'codex')
+        with patch.object(hub.subprocess,'run') as run:
+            with self.assertRaisesRegex(ValueError,'Worker changed'):
+                hub.launch(choice['id'],direct=True)
+            run.assert_not_called()
+        self.assertEqual(hub.preview(choice['id'])['state'],'DRAFT')
+
     def test_concurrent_approval(self):
         with hub.ledger() as db:
             ticket,code=dispatch.gate(db,self.job,{})

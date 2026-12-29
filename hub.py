@@ -89,12 +89,24 @@ def validate(repo):
         raise ValueError
 
 
-def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False):
+def builder_options():
+    current=os.getenv('DOCK_AGENT','opencode')
+    if current=='offline':
+        return []
+    requested=os.getenv('DOCK_DRAFT_WORKERS','').split(',')
+    return dispatch.agent_options(current,os.getenv('DOCK_PROVIDER','magpie'),routes()['build'],requested)
+
+
+def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False, worker=None):
     validate(repo)
     if not re.fullmatch('[0-9a-f]{40}',sha) or not 0 < len(goal.strip()) <= 4000:
         raise ValueError
+    if worker is None:
+        worker=os.getenv('DOCK_AGENT','opencode')
+    elif worker not in [option['worker'] for option in builder_options()]:
+        raise ValueError('Worker is not available for drafts')
     item = dict(repo=repo, base=sha, goal=goal.strip(),
-                        worker=os.getenv('DOCK_AGENT','opencode'), mode='local patch only', revision=1)
+                        worker=worker, mode='local patch only', revision=1)
     if conversation is not None or operation is not None:
         continuity.validate(operation)
         continuity.validate(conversation)
@@ -135,7 +147,9 @@ def repeat_draft(conversation,source):
         if not row or not dispatch.intact(db,source):
             raise ValueError
         item=json.loads(row[0])
-        if item.get('conversation')!=conversation or item['worker']!=os.getenv('DOCK_AGENT','opencode'):
+        if item.get('conversation')!=conversation or (
+                item['worker']!=os.getenv('DOCK_AGENT','opencode') and
+                item['worker'] not in [option['worker'] for option in builder_options()]):
             raise ValueError
         operation=snapshot(['repeat',conversation,source])[:32]
         return _insert_draft(db,dict(item,operation=operation))
@@ -749,7 +763,7 @@ class UI(BaseHTTPRequestHandler):
                 with ledger() as db:
                     result=studio.plan(db,obj)
             elif op=='models':
-                result=dict(images=cap_mod.image_enabled().enabled,models=studio.choices(),default=routes()['chat'],repo=os.getenv('DOCK_REPO'))
+                result=dict(builders=builder_options(),images=cap_mod.image_enabled().enabled,models=studio.choices(),default=routes()['chat'],repo=os.getenv('DOCK_REPO'))
             elif op=='routes':
                 result=routes()
             elif op=='search':
@@ -779,7 +793,7 @@ class UI(BaseHTTPRequestHandler):
             elif op=='repeat_draft':
                 result=repeat_draft(cid,obj['job_id'])
             elif op=='draft':
-                result=prepare(obj['repo'],obj['sha'],obj['goal'],cid,obj.get('operation'),reuse=obj.get('reuse') is True)
+                result=prepare(obj['repo'],obj['sha'],obj['goal'],cid,obj.get('operation'),reuse=obj.get('reuse') is True,worker=obj.get('worker'))
             elif op=='chat':
                 result=chat(obj['messages'])
             elif op=='preview':

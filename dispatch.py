@@ -142,6 +142,20 @@ _WORKERS = MappingProxyType({
 })
 
 
+def agent_options(configured, provider, model, requests=()):
+    """A request is not permission to execute. Never expose route credentials."""
+    out=[]
+    for worker in _WORKERS:
+        if worker!=configured and worker not in requests:
+            continue
+        free_label=(worker==configured=='opencode' and provider=='magpie'
+                    and isinstance(model,str) and model.endswith(':free'))
+        out.append(dict(worker=worker,configured=worker==configured,
+                        budget='provider_free_label' if free_label else 'unknown',
+                        requires_approval=True))
+    return sorted(out,key=lambda option:not option['configured'])
+
+
 @dataclass(frozen=True)
 class DirectRequest:
     worker: str
