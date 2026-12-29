@@ -146,6 +146,9 @@ import CoreImage
             canvas.unlockFocus()
             let data=NSBitmapImageRep(data:canvas.tiffRepresentation!)!.representation(using:.png,properties:[:])!
             try! data.write(to:folder.appendingPathComponent("camera.png"),options:.atomic)
+            // An unattended camera fixture must not present a live pairing
+            // sheet to the desktop user or consume their Return key.
+            return
         }
         #endif
         let dialog=NSAlert()

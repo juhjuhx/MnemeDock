@@ -81,8 +81,17 @@ public final class Phone extends Activity {
         box.setPadding(pad,pad,pad,pad);
         page.addView(box);
         setContentView(page);
-        receive(getIntent());
+        Object retained=getLastNonConfigurationInstance();
+        if(retained instanceof Capture.Draft && !prefs.contains("pending")) {
+            screen("快速記錄");
+            editor=new Capture(this,box,null,(Capture.Draft)retained);
+        } else if(state==null) receive(getIntent());
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(networks);
+    }
+
+    // Keep unsent text in this process only. A pending write is never replayed.
+    @Override public Object onRetainNonConfigurationInstance() {
+        return editor!=null && !writing ? editor.snapshot() : null;
     }
 
     @Override protected void onResume() {
@@ -236,22 +245,8 @@ public final class Phone extends Activity {
             JSONObject item=rows.optJSONObject(i);
             if(item==null)continue;
             button(item.optString("status")+" · "+item.optString("title"),()->{
-                inboxDetail=true;
-                screen(item.optString("title"));
-                text(item.optString("status")+" · v"+item.optInt("version")+" · "+item.optString("kind"),16);
-                button("回到收件匣",()->load(null));
-                if("DRAFT".equals(item.optString("status")) && pendingItem==null)
-                    button("送交主機批准",()->{
-                        try {
-                            JSONObject request=new JSONObject();
-                            for(String key:new String[]{"id","title","kind","body"})
-                                request.put(key,item.getString(key));
-                            capture(request.put("submit",true));
-                        } catch(JSONException e) { text("草稿格式不符，請重新整理",16); }
-                    });
-                text(item.optString("body"),17);
-                if(!item.isNull("result"))text(item.optString("result"),17);
-                text(item.optString("id"),14);
+                if(item.has("body")) showItem(item,pendingItem);
+                else load(null,item.optString("id"));
             });
         }
     }
@@ -291,6 +286,25 @@ public final class Phone extends Activity {
             case "FAILED": return "已失敗";
             default: return "請到 Mac 核對狀態";
         }
+    }
+
+    private void showItem(JSONObject item,JSONObject pendingItem) {
+        inboxDetail=true;
+        screen(item.optString("title"));
+        text(item.optString("status")+" · v"+item.optInt("version")+" · "+item.optString("kind"),16);
+        button("回到收件匣",()->load(null));
+        if("DRAFT".equals(item.optString("status")) && pendingItem==null)
+            button("送交主機批准",()->{
+                try {
+                    JSONObject request=new JSONObject();
+                    for(String key:new String[]{"id","title","kind","body"})
+                        request.put(key,item.getString(key));
+                    capture(request.put("submit",true));
+                } catch(JSONException e) { text("草稿格式不符，請重新整理",16); }
+            });
+        text(item.optString("body"),17);
+        if(!item.isNull("result"))text(item.optString("result"),17);
+        text(item.optString("id"),14);
     }
 
     void capture(JSONObject item) {
@@ -337,7 +351,9 @@ public final class Phone extends Activity {
         screen("正在儲存…");
     }
 
-    private void load(String qr) {
+    private void load(String qr) { load(qr,null); }
+
+    private void load(String qr,String detail) {
         if(writing || editor!=null)return;
         int run=++generation;
         offline=false;
@@ -371,7 +387,8 @@ public final class Phone extends Activity {
                 String[] device=unseal("device").split(":");
                 boolean canWrite=Endpoint.writable(device);
                 JSONObject body=new JSONObject().put("op",showBox?"inbox":showJobs?"jobs":selected==null?"topics":"history");
-                if(showBox)body.put("before",offset);
+                if(detail!=null)body.put("op","inbox_item").put("id",detail);
+                else if(showBox)body.put("before",offset).put("summary",true);
                 if(selected!=null && !showBox) body.put("topic",selected);
                 JSONArray rows=readDevice(device,body);
                 JSONObject pendingItem=prefs.contains("pending")?new JSONObject(unseal("pending")):null;
@@ -381,6 +398,16 @@ public final class Phone extends Activity {
                     reconnects=0;
                     qr2=canWrite;
                     if(shared!=null && qr2 && pendingItem==null) { compose(); return; }
+                    if(detail!=null) {
+                        JSONObject item=rows.optJSONObject(0);
+                        if(rows.length()==1 && item!=null && detail.equals(item.optString("id")))
+                            showItem(item,pendingItem);
+                        else {
+                            screen("找不到這筆記錄");
+                            button("回到收件匣",()->load(null));
+                        }
+                        return;
+                    }
                     if(showBox) { inbox=true; showInbox(rows,pendingItem);return; }
                     screen(showJobs?"工單與回執":selected==null?"最近對話":selected);
                     text(qr2?"已連線 · 任務由主機批准":"已連線 · 唯讀，重掃新版 Mac 配對碼可啟用收件匣",15);

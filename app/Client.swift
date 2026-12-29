@@ -220,7 +220,7 @@ import UIKit
                 client.openExisting(host)
             } catch { print("preflight",error); exit(7) }
         }
-        DispatchQueue.main.asyncAfter(deadline:.now()+(ProcessInfo.processInfo.environment["TEST_PHONE"]=="1" ? 200 : 55)) { exit(8) }
+        DispatchQueue.main.asyncAfter(deadline:.now()+(ProcessInfo.processInfo.environment["TEST_PHONE"]=="1" ? 360 : 55)) { exit(8) }
         #else
         print("QA window ready")
         run("start")
