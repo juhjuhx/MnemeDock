@@ -1,4 +1,6 @@
 """Two-person/device confirmation for a single host-selected job. No network listener here."""
+from dataclasses import asdict, dataclass
+import math
 import hashlib
 import json
 import os
@@ -48,6 +50,42 @@ def gate(db,key,spec):
     return ticket,code
 
 
+@dataclass(frozen=True)
+class ReceiptView:
+    """Public execution facts. Approval and replay are never inferred from output."""
+    job_id: str
+    worker: str
+    phase: str
+    exit_code: int | None
+    duration_s: float | None
+
+    @classmethod
+    def project(cls, job, gate_phase):
+        def mapping(raw):
+            try:
+                data = json.loads(raw or '{}')
+            except (TypeError, ValueError, RecursionError):
+                return {}
+            return data if isinstance(data, dict) else {}
+
+        phase = job['state']
+        if phase == 'REQUESTED' and gate_phase in ('WAITING','APPROVED','CANCELLED','EXPIRED'):
+            phase = gate_phase
+        elif phase not in ('DRAFT','REQUESTED','LAUNCH_REPORTED','WORKING','RUNNING','TURN_ENDED',
+                           'CANCELLED','FAILED','REVIEW_PENDING','COMPLETED','UNKNOWN_EXTERNAL_STATE'):
+            phase = 'UNKNOWN_EXTERNAL_STATE'
+        worker = mapping(job['payload']).get('worker')
+        if worker not in ('opencode','codex','orca','mira'):
+            worker = 'unknown'
+        receipt = mapping(job['receipt'])
+        code, seconds = receipt.get('exit_code'), receipt.get('duration_s')
+        if type(code) is not int or not -(2**31) <= code < 2**31:
+            code = None
+        if type(seconds) not in (float, int) or not 0 <= seconds <= 2**53 or not math.isfinite(seconds):
+            seconds = None
+        return cls(job['id'], worker, phase, code, seconds)
+
+
 def inspect(db,key,after_seq=0):
     row=db.execute("SELECT ticket,spec,expires,phase FROM gates WHERE job=?",(key,)).fetchone()
     history=db.execute("SELECT phase,stamp FROM timeline WHERE job=? ORDER BY seq DESC LIMIT 25",(key,)).fetchall()
@@ -61,6 +99,8 @@ def inspect(db,key,after_seq=0):
         result['phase']='EXPIRED' if row[3] in ('WAITING','APPROVED') and row[2]<=time.time() else row[3]
     if row and row[3] in ('WAITING','APPROVED') and row[2]>time.time():
         result.update(ticket=row[0],spec=json.loads(row[1]),expiry=row[2],phase=row[3])
+    if job:
+        result['execution']=asdict(ReceiptView.project(job,result.get('phase')))
     return result
 
 

@@ -36,6 +36,7 @@ public final class Phone extends Activity {
     private String shared;
     private Network lastNetwork;
     private int reconnects;
+    private float density;
     Capture editor;
     private final ConnectivityManager.NetworkCallback networks=new ConnectivityManager.NetworkCallback() {
         @Override public void onAvailable(Network network) {
@@ -71,11 +72,12 @@ public final class Phone extends Activity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         prefs=getSharedPreferences("phone",MODE_PRIVATE);
+        density=getResources().getDisplayMetrics().density;
         ScrollView page=new ScrollView(this);
         page.setFitsSystemWindows(true);
         box=new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        int pad=(int)(20*getResources().getDisplayMetrics().density);
+        int pad=(int)(20*density);
         box.setPadding(pad,pad,pad,pad);
         page.addView(box);
         setContentView(page);
@@ -114,6 +116,10 @@ public final class Phone extends Activity {
         Button b=new Button(this);
         b.setAllCaps(false);
         b.setText(title);
+        int touch=(int)(48*density);
+        b.setMinHeight(touch);
+        b.setMinWidth(touch);
+        b.setPadding((int)(12*density),(int)(8*density),(int)(12*density),(int)(8*density));
         b.setOnClickListener(v->action.run());
         box.addView(b);
     }
@@ -122,20 +128,34 @@ public final class Phone extends Activity {
         text("MnemeDock  ·  "+title,23);
         ((View)box.getParent()).scrollTo(0,0);
     }
+    private void scanMac() {
+        if(prefs.contains("pending")) {
+            Toast.makeText(this,"請先核對上次未確認的內容，再更換配對",Toast.LENGTH_LONG).show();
+            return;
+        }
+        scanning=true;
+        startActivityForResult(new Intent(this,Scan.class),7);
+    }
+
     private void options() {
-        button("掃描 Mac 配對碼",()->{
-            if(prefs.contains("pending")) {
-                Toast.makeText(this,"請先核對上次未確認的內容，再更換配對",Toast.LENGTH_LONG).show();
-                return;
-            }
-            scanning=true;
-            startActivityForResult(new Intent(this,Scan.class),7);
-        });
-        if(prefs.contains("device")) button("忘記這部 Mac",()->{
-            new AlertDialog.Builder(this).setMessage("清除此手機的授權和未確認內容？已儲存的項目仍留在 Mac。")
-                    .setNegativeButton("取消",null).setPositiveButton("忘記",(d,w)->forget()).show();
-        });
-        button("進入隔離測試版",()->startActivity(new Intent(this,Client.class)));
+        boolean paired=prefs.contains("device");
+        if(!paired)button("掃描 Mac 配對碼",this::scanMac);
+        String qa="進入隔離測試版";
+        String[] options=paired?new String[]{"掃描 Mac 配對碼","忘記這部 Mac",qa}:new String[]{qa};
+        button("設定",()->new AlertDialog.Builder(this)
+                .setTitle("設定")
+                .setItems(options,(d,i)->{
+                    if(!paired || i==2) {
+                        startActivity(new Intent(this,Client.class));
+                    } else if(i==0) {
+                        scanMac();
+                    } else {
+                        new AlertDialog.Builder(this).setMessage("清除此手機的授權和未確認內容？已儲存的項目仍留在 Mac。")
+                                .setNegativeButton("取消",null).setPositiveButton("忘記",(d2,w)->forget()).show();
+                    }
+                })
+                .setNegativeButton("取消",null)
+                .show());
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
@@ -301,7 +321,10 @@ public final class Phone extends Activity {
         offline=false;
         if(qr==null && !prefs.contains("device")) {
             screen("連回你的 Mac");
-            text("讓手機和 Mac 連上同一個私人 Wi-Fi。在 Mac 開啟 MnemeDock，選「設定 → 配對手機」。掃一次，以後直接開 App。",17);
+            text("第一次連線",17);
+            text("1. 讓手機與 Mac 連上同一個可互通的私人 Wi-Fi。",17);
+            text("2. 在 Mac 開啟 MnemeDock，選「設定 → 配對手機」。",17);
+            text("3. 允許相機，在 60 秒內掃碼。以後保持 Mac 工作台開啟，手機直接點 App。",17);
             options();
             return;
         }
@@ -349,7 +372,7 @@ public final class Phone extends Activity {
                     }
                     if(showBox) { inbox=true; showInbox(rows,pendingItem);return; }
                     screen(showJobs?"工單與回執":selected==null?"最近對話":selected);
-                    text(qr2?"已連線 · 任務由主機批准":"已連線 · 唯讀，掃描 QR 2 可啟用收件匣",15);
+                    text(qr2?"已連線 · 任務由主機批准":"已連線 · 唯讀，重掃新版 Mac 配對碼可啟用收件匣",15);
                     button("重新整理",()->load(null));
                     button(showJobs || selected!=null?"回到對話清單":"工單與回執",()->{
                         jobs=!showJobs && selected==null; topic=null; load(null);
@@ -389,7 +412,10 @@ public final class Phone extends Activity {
                     else if(e instanceof SecurityException)text(qr!=null?"配對碼已使用或超過 60 秒，請在 Mac 取得新碼。":"手機授權已撤銷或失效。",17);
                     else text("請保持 Mac 工作台開啟，確認兩端連到同一個可互通的私人 Wi-Fi，並允許區域網路存取。",17);
                     if(prefs.contains("pending"))text("已保留待確認項目，不會自動重送。",15);
-                    if(prefs.contains("device"))button("重新連線",()->load(null));
+                    if(prefs.contains("device")) {
+                        text("重新連線只讀取資料，不會重送任務。",14);
+                        button("重新連線",()->load(null));
+                    }
                     options();
                 });
             }

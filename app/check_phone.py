@@ -91,6 +91,10 @@ def exercise(args,work,env):
         cv2.imwrite(str(camera),image)
         print('Synthetic QR ready',flush=True)
         launch()
+        assert not any('隔離測試版' in n.get('text','') for n in ui().iter('node'))
+        find('設定',True)
+        find('進入隔離測試版')
+        find('取消',True)
         find('掃描 Mac',True)
         print("scan time",int(time.monotonic()-started),flush=True)
         wait((work/'phone/device').exists,max(1,55-(time.monotonic()-started)))
@@ -143,6 +147,16 @@ def exercise(args,work,env):
         item,=book.list()
         assert item['body']=='CommunityBookExchange' and item['status']=='PENDING'
         print('Phone capture → Mac Hub PASS',flush=True)
+        adb('shell','am','force-stop',package)
+        launch()
+        find('收件匣',True)
+        find('PENDING')
+        find('CommunityBookExchange')
+        find('重新整理',True)
+        find('PENDING')
+        again,=book.list()
+        assert (again['id'],again['version'])==(item['id'],item['version'])
+        print('Reopen + refresh: one pending item, same ID and version PASS',flush=True)
         if os.getenv('QR2_LIVE')=='1':
             assert item['kind']=='note'
             doc=book.admin(dict(action='run',id=item['id'],version=item['version'],confirmed=True),inbox.execute)

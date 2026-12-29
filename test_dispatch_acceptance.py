@@ -24,6 +24,26 @@ class Acceptance(unittest.TestCase):
         self.job=hub.prepare('a/b','a'*40,'fixture')['id']
         hub.request_work(self.job)
 
+    def test_execution_view_is_bounded_and_never_authorizes_replay(self):
+        import json
+        with hub.ledger() as db:
+            dispatch.gate(db,self.job,{})
+            self.assertEqual(dispatch.inspect(db,self.job)['execution']['phase'],'WAITING')
+            for state,receipt in [
+                ('TURN_ENDED',dict(exit_code=0,duration_s=1.25,argv=['private'],retry_allowed=True)),
+                ('UNKNOWN_EXTERNAL_STATE',dict(exit_code=True,duration_s=-1,retry_allowed=True)),
+                ('NEW_STATE',dict(exit_code='0',duration_s=float('inf'))),
+            ]:
+                db.execute("UPDATE jobs SET state=?,receipt=? WHERE id=?",(state,json.dumps(receipt),self.job))
+                view=dispatch.inspect(db,self.job)['execution']
+                ended=state=='TURN_ENDED'
+                self.assertEqual(view,dict(job_id=self.job,worker='opencode',
+                    phase=state if ended else 'UNKNOWN_EXTERNAL_STATE',
+                    exit_code=0 if ended else None,duration_s=1.25 if ended else None))
+                self.assertEqual(dispatch.inspect(db,self.job)['execution'],view)
+            db.execute("UPDATE jobs SET receipt='invalid' WHERE id=?",(self.job,))
+            self.assertIsNone(dispatch.inspect(db,self.job)['execution']['exit_code'])
+
     def test_concurrent_approval(self):
         with hub.ledger() as db:
             ticket,code=dispatch.gate(db,self.job,{})
