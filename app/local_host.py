@@ -210,9 +210,16 @@ def main():
     key, body = packet['request']
     require(isinstance(key,str) and key and isinstance(body,str) and 0<len(body.encode())<=3000000)
     obj=json.loads(body)
-    if obj['op']=='desk':
+    if obj['op'] in ('studio','desk'):
         sys.path.insert(0,str(Path(__file__).resolve().parent))
         import inbox
+        # The deployed R7/R8 Studio uses raw topic names. Only the desk
+        # adapter below may access the reserved project namespace.
+        if obj['op']=='studio' and inbox.reserved(obj.get('topic')):
+            print(403,'application/json',flush=True)
+            sys.stdout.buffer.write(b'{}')
+            return
+    if obj['op']=='desk':
         def studio(query):
             return host.request(identity,'/api',inbox.pack(query).encode(),key,read_only=True)
         try:

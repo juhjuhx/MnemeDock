@@ -185,6 +185,14 @@ extension Client {
                 if(more.length || item.body!=='one item' || item.result)return 'inbox'
                 if(!el('#qrRows').textContent.includes('批准並執行一次'))return 'approval'
                 el('#qrClose').click()
+                try {
+                    await api('studio',{topic:' MnemeDock.QR2/Inbox ',body:'text',version:1})
+                    return 'reserved inbox writable'
+                }catch{}
+                el('#key').value='synthetic'
+                await resume()
+                const [preserved]=await api('desk',{action:'list'})
+                if(preserved?.id!==item.id || preserved.body!==item.body)return 'inbox changed'
                 for(let i=1;i<=2;i++){
                     window.pickNext=true
                     await wait(()=>window.pickerCount===i)

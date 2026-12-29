@@ -2,6 +2,8 @@
 import json
 import re
 
+from inbox import ROOT, reserved
+
 SCHEMA = 'id TEXT PRIMARY KEY,name TEXT NOT NULL,storage TEXT UNIQUE NOT NULL'
 
 
@@ -22,9 +24,13 @@ def directory(db):
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone():
             db.execute(f"""INSERT OR IGNORE INTO conversations
                 SELECT lower(hex(randomblob(16))),topic,topic FROM {table}
-                WHERE topic NOT IN (SELECT storage FROM conversations) GROUP BY topic""")
+                WHERE topic NOT IN (SELECT storage FROM conversations)
+                  AND (? OR instr(topic, ?) <> 1)
+                GROUP BY topic""",(table=='turns',ROOT))
     return [dict(r) for r in db.execute("""SELECT c.id,c.name FROM conversations c
-        ORDER BY (SELECT max(rowid) FROM turns WHERE topic=c.storage) DESC,c.rowid DESC""")]
+        WHERE instr(c.storage, ?) <> 1
+           OR EXISTS (SELECT 1 FROM turns WHERE topic=c.storage)
+        ORDER BY (SELECT max(rowid) FROM turns WHERE topic=c.storage) DESC,c.rowid DESC""",(ROOT,))]
 
 
 def validate(value):
@@ -46,7 +52,9 @@ def create(db,name,cid):
 def storage(db,cid):
     validate(cid)
     row=db.execute('SELECT storage FROM conversations WHERE id=?',(cid,)).fetchone()
-    if not row:
+    # Old builds may have indexed a private project. Keep all rows intact.
+    if not row or (reserved(row[0]) and not db.execute(
+            'SELECT 1 FROM turns WHERE topic=? LIMIT 1',(row[0],)).fetchone()):
         raise ValueError
     return row[0]
 
