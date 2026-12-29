@@ -136,10 +136,32 @@ def invalidate_pending(db):
 
 
 # Only host-selected direct adapters. No discovery or automatic fallback.
+@dataclass(frozen=True)
+class DirectAdapter:
+    executable: tuple[str,...]
+    provider_prefix: bool = False
+
+    def argv(self,request):
+        model=request.model
+        if not model or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./:-]{0,199}',model):
+            raise ValueError('Set MAGPIE_BUILD_MODEL to a gateway model ID')
+        if self.provider_prefix:
+            if not re.fullmatch(r'[a-zA-Z0-9_-]+',request.provider):
+                raise ValueError('Unknown agent or provider')
+            model=request.provider+'/'+model
+        return [*self.executable,'--model',model,request.prompt]
+
+
 _WORKERS = MappingProxyType({
-    'codex': ('codex','exec','--sandbox','workspace-write'),
-    'opencode': ('opencode','run'),
+    'codex': DirectAdapter(('codex','exec','--sandbox','workspace-write')),
+    'opencode': DirectAdapter(('opencode','run'),provider_prefix=True),
 })
+
+
+def direct_capabilities(worker):
+    """Implemented direct command surface, never a claim of login or budget."""
+    return {op:worker in _WORKERS and op=='launch'
+            for op in ('launch','read','send','queue','cancel','attach','history','approval','usage')}
 
 
 def agent_options(configured, provider, model, requests=()):
@@ -164,17 +186,10 @@ class DirectRequest:
     prompt: str
 
     def argv(self) -> list[str]:
-        base = _WORKERS.get(self.worker)
-        if base is None:
+        adapter=_WORKERS.get(self.worker)
+        if adapter is None:
             raise ValueError('Unknown agent or provider')
-        if not self.model or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_./:-]{0,199}',self.model):
-            raise ValueError('Set MAGPIE_BUILD_MODEL to a gateway model ID')
-        target = self.model
-        if self.worker == 'opencode':
-            if not re.fullmatch(r'[a-zA-Z0-9_-]+',self.provider):
-                raise ValueError('Unknown agent or provider')
-            target = self.provider+'/'+self.model
-        return [*base,'--model',target,self.prompt]
+        return adapter.argv(self)
 
 
 class DirectRunner:

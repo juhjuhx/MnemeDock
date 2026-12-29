@@ -54,6 +54,14 @@ class Acceptance(unittest.TestCase):
             with self.assertRaises(ValueError):
                 dispatch.DirectRequest(agent,provider,model,'x').argv()
 
+    def test_no_inferred_adapter_or_permission(self):
+        for name in ('paseo','devin','mira','orca','other'):
+            self.assertFalse(any(dispatch.direct_capabilities(name).values()))
+            with self.assertRaises(ValueError):
+                dispatch.DirectRequest(name,'magpie','example','test').argv()
+        for name in ('opencode','codex'):
+            self.assertEqual([op for op,yes in dispatch.direct_capabilities(name).items() if yes],['launch'])
+
     def test_route_change_before_confirmation_requires_new_review(self):
         def change(_):
             os.environ['DOCK_PROVIDER']='other'
