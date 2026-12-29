@@ -91,7 +91,7 @@ main{background:white}aside{background:var(--paper)}#rail{padding:22px 18px;back
 </style>
 <aside><header><img src="/dock.svg" alt=""><b>MnemeDock</b></header>
 <button id="new">＋ 新對話</button><nav></nav><small id="state" role="status">尚未連線</small><div id="repos"></div><small>最近對話</small><div id="recent"></div>
-<details><summary>模型與連線</summary><button id="routes">查看主機設定</button><pre id="models"></pre></details></aside>
+<details><summary>模型與連線</summary><button id="routes">查看主機設定</button><button id="checkModels">檢查聊天模型</button><pre id="models"></pre></details></aside>
 <main><div class="row" id="bar">
 <div id="sessions" class="row"><input id="topic" aria-label="對話名稱" list="topics" value="日常" maxlength="80"><datalist id="topics"></datalist><button id="resume">載入對話</button></div>
 <select id="model" aria-label="聊天模型"><option value="">預設模型</option></select>
@@ -231,6 +231,27 @@ function showBuilders(options){
  }
  picker.onchange()
 }
+const missingRoute=reply=>reply.status==='UNKNOWN'&&reply.reason==='HTTP 404'
+const routeHint='HTTP 404 · 模型或端點找不到。請檢查聊天模型，未自動重送。'
+function checkModels(){
+ return perform(async()=>{
+ const picker=el('#model')
+ const catalog=await api('chat_catalog')
+ if(catalog.status!=='OK'){
+ note.textContent='目前無法核對主機的模型目錄。已保留選擇，未重送。'
+ return
+ }
+ for(const opt of picker.options){
+ const name=opt.dataset.route
+ if(name)opt.textContent=name+(catalog.missing.includes(name)?'（未列出）':'')
+ }
+ const selected=picker.selectedOptions[0]?.dataset.route
+ note.textContent=(!selected||!catalog.available.includes(selected)
+ ?'目前模型未列出。'+(catalog.available.length?'請在上方選擇已核准的模型。':'請由主機更新聊天設定。')
+ :'目錄已列出所選模型，尚未驗證生成或額度。')+'未切換或重送。'
+ })
+}
+el('#checkModels').onclick=checkModels
 async function models(){
  const data=await api('models'),m=el('#model'),old=m.value
  showBuilders(data.builders||[])
@@ -238,7 +259,12 @@ async function models(){
  m.replaceChildren()
  node(m,'option',data.default||'未設定模型').value=''
  for(const name of data.models)if(name!==data.default)node(m,'option',name).value=name
+ for(const opt of m.options)opt.dataset.route=opt.value||data.default||''
  if(data.models.includes(old))m.value=old
+ else if(old){
+ const removed=node(m,'option',old+'（主機已移除，請重新選擇）')
+ removed.value=old;removed.disabled=true;removed.selected=true
+ }
  if(!el('#repo').value)el('#repo').value=data.repo||''
 }
 
@@ -531,10 +557,16 @@ async function resume(){
  card.dataset.turn=item.id
  node(card,'p',item.question)
  if(item.reply.status==='UNKNOWN'&&!readonly&&!item.replacement)node(card,'button','確認重試').onclick=()=>{
- if(!confirm('前次可能已計費。以新 ID 將這段文字送給目前聊天模型一次？不含圖片，不會重新派工。'))return
+ const route=el('#model').selectedOptions[0]
+ if(!route?.dataset.route){note.textContent='請先選擇主機核准的聊天模型。';return}
+ if(!confirm('前次可能已計費。以新 ID 將這段文字送給 '+route.dataset.route+' 一次？不含圖片，不會重新派工。'))return
  perform(async()=>{await sendTurn({conversation:cid,topic:topic.value,question:item.question,retry_of:item.id,model:el('#model').value,mode:'chat',confirmed:true,image:null},true)})
  }
- answer(card,item.reply.answer||item.reply.status)
+ if(missingRoute(item.reply)){
+ node(card,'p','UNKNOWN · '+routeHint)
+ const check=node(card,'button','檢查聊天模型')
+ check.className='checkModels';check.onclick=checkModels
+ }else answer(card,item.reply.answer||item.reply.status)
  evidence(card,item.reply)
  if(item.reply.answer)node(card,'button','加入企劃').onclick=()=>openStudio(item.reply.answer)
  if(item.reply.answer)node(card,'button','用回答建單').onclick=()=>draftFrom(item.reply.answer)
@@ -640,7 +672,7 @@ async function sendTurn(payload,retry=false){
  sessionStorage.setItem('turn:'+host+cid,pending.id)
  const reply=await stream(pending)
  if(reply.status==='UNKNOWN'){
- q.value='';await resume();note.textContent='UNKNOWN · 待核對，未自動重送';return
+ q.value='';await resume();note.textContent=missingRoute(reply)?routeHint:'UNKNOWN · 待核對，未自動重送';return
  }
  pending=null
  if(reply.status){note.textContent=reply.status+' · 請查詢紀錄與主機設定。';return}
@@ -655,6 +687,7 @@ el('form').onsubmit=e=>{
  const name=topic.value.trim()
  if(!text||!name){note.textContent='請輸入對話名稱和問題。';return}
  const kind=mode.value,f=file.files[0]
+ if(kind==='chat'&&el('#model').selectedOptions[0]?.disabled){note.textContent='原模型已移除，請明確選擇聊天模型。';return}
  if(kind==='chat'&&!f&&!text.startsWith('/chat ')){
  if(/^(?:\/?status|主機狀態|主机状态|有哪些代理在跑)[？?]?$/i.test(text))return monitor()
  const intent=await api('intent',{question:text})

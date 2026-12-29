@@ -14,8 +14,18 @@ from test_lab import png
 
 seen=[]
 class Model(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path!='/v1/models':
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header('Content-Type','application/json')
+        self.end_headers()
+        self.wfile.write(b'{"data":[{"id":"demo"},{"id":"not-approved"}]}')
+
     def do_POST(self):
         seen.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+        if seen[-1].get('model')=='stale-alias':
+            return self.send_error(404)
         self.send_response(200)
         if self.path.endswith('/images/generations'):
             self.end_headers()
@@ -58,7 +68,7 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
     entry=['hub.py'] if '--http-only' in sys.argv else ['-c',fixture]
     p=subprocess.Popen([sys.executable,'-B',*entry],stdout=subprocess.PIPE,text=True,
                        env=dict(env,DOCK_DRAFT_WORKERS='codex',DOCK_TEST_PORT="0",HOME=d,DOCK_HOME=d,DOCK_API_BASE=base,WEB_SEARCH_ENABLED="1",
-                                DOCK_IMAGE_BASE=base,DOCK_ALLOW_IMAGES='yes',DOCK_IMAGE_MODEL='demo',MAGPIE_MODEL='demo'))
+                                DOCK_IMAGE_BASE=base,DOCK_ALLOW_IMAGES='yes',DOCK_IMAGE_MODEL='demo',MAGPIE_MODEL='demo',DOCK_MODELS='stale-alias'))
     try:
         address,_,token=p.stdout.readline().split()
         url=address.rstrip('/')
@@ -211,6 +221,41 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             with page.expect_download() as dl:
                 page.click('a:has-text("下載圖片")')
             assert dl.value.path().read_bytes()==base64.b64decode(png())
+            recovery=browser.new_page(viewport={'width':360,'height':780})
+            recovery.set_default_timeout(5000)
+            recovery.goto(address)
+            recovery.fill('#key',token)
+            recovery.click('#resume')
+            recovery.wait_for_selector('#model option[value="stale-alias"]',state='attached')
+            recovery.click('#new')
+            recovery.fill('#topic','診斷測試')
+            recovery.select_option('#model','stale-alias')
+            recovery.fill('#message','only fixture')
+            count=len(seen)
+            recovery.click('form button')
+            recovery.wait_for_selector('#out article:has-text("HTTP 404")')
+            recovery.click('#out .checkModels')
+            recovery.wait_for_selector('#note:has-text("未列出")')
+            assert recovery.input_value('#model')=='stale-alias'
+            assert 'not-approved' not in recovery.locator('#model').inner_text()
+            recovery.click('#resume')
+            recovery.wait_for_selector('#out article:has-text("HTTP 404")')
+            assert [x['model'] for x in seen[count:]]==['stale-alias']
+            recovery.select_option('#model','')
+            recovery.once('dialog',lambda dialog:dialog.dismiss())
+            recovery.get_by_text('確認重試',exact=True).click()
+            assert len(seen)==count+1
+            recovery.once('dialog',lambda dialog:dialog.accept())
+            recovery.get_by_text('確認重試',exact=True).click()
+            recovery.wait_for_selector('#out article:has-text("demo answer")')
+            recovery.reload()
+            recovery.fill('#key',token)
+            recovery.click('#resume')
+            recovery.wait_for_selector('#out article:has-text("demo answer")')
+            assert recovery.locator('#out article[data-turn]').count()==2
+            assert [x['model'] for x in seen[count:]]==['stale-alias','demo']
+            assert recovery.get_by_text('確認重試',exact=True).count()==0
+            print('404 / check catalog / explicit retry / reload calls 1/0/1/0 PASS')
             browser.close()
             print('Mobile smoke passed')
     finally:

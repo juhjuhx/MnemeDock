@@ -49,3 +49,11 @@ Android 在已配對工作台按「附件」後，用系統檔案選擇器選一
 PR 先跑 HTTP 與配對測試，再驗五平台安裝與啟動。預設分支登記 client.yml 後，獲授權才用 `gh workflow run client.yml -R juhjuhx/MnemeDock --ref BRANCH -f sha=FULL_SHA` 建完整矩陣。每次核對 run、job 和 SHA，下載 `gh run download RUN_ID -R juhjuhx/MnemeDock`。保存 14 天。沒有跨平台共用快取、上架、Release、付款或自架 runner。
 
 程式、既有 dock.svg 衍生圖示及各包附 [LicenseRef-MITNC-1.0](../LICENSE)。Android WebView、Apple WebKit、系統 GTK/WebKitGTK（動態連結）和 Python 由平台提供。Windows 依賴 Microsoft.Web.WebView2 SDK 1.0.2903.40 與 Evergreen Runtime，須保留 SDK 隨附條款，發行前再核對散布許可。NSIS 僅作安裝器。內測不授權商店散布。
+
+### 主機在線，聊天仍回覆 HTTP 404
+
+在支援新版聊天目錄的工作台，從「模型與連線」選「檢查聊天模型」，或按失敗訊息旁的同名按鈕。主機只比對已核准的聊天選項，不提供聊天原文、模型金鑰或未核准的模型名稱。目錄可讀不保證有用量。遠端或無法核對的目錄顯示無法驗證，仍可載入歷史。
+
+若模型未列出，請選擇主機已允許且費用與資料使用範圍均已確認的路由。沒有其他可用選項時，由主機持有人核對聊天設定。切換前保存未提交內容，確認無執行或待批准工單。先備份主機設定，只修改聊天欄位，保留審查和派工路由。請勿貼出登入碼、金鑰或完整設定。
+
+重新載入只取回紀錄。只有點選「確認重試」並確認新的模型與可能費用，才會以新操作編號再次傳送該段文字。舊嘗試仍會顯示 UNKNOWN。重新傳送不會重派工單。這組功能需要相符的 Hub 和網頁，舊 R7／R8 由原生 App 核對版本，不可手動覆蓋單一檔案。
