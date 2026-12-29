@@ -97,7 +97,28 @@ def builder_options():
     return dispatch.agent_options(current,os.getenv('DOCK_PROVIDER','magpie'),routes()['build'],requested)
 
 
-def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False, worker=None):
+def skill_binding(catalog, picks):
+    # Host-injected only. Never accept a catalog path or provider from HTTP.
+    if catalog is None or catalog.root != Path.cwd():
+        raise ValueError('Select the authorized project catalog again')
+    model = routes()['build']
+    provider = os.getenv('DOCK_PROVIDER','magpie')
+    if not model or provider != 'magpie' or os.getenv('DOCK_AGENT','opencode') != 'opencode':
+        raise ValueError('Unverified skill route')
+    return dict(selected_skill_refs=catalog.freeze(picks),
+                skill_scope=dict(workspace=snapshot(str(Path.cwd())),provider=provider,model=model))
+
+
+def check_skills(job, catalog):
+    if 'selected_skill_refs' in job:
+        pairs = [(r['skill_id'],r['version']) for r in job['selected_skill_refs']]
+        binding = skill_binding(catalog, pairs)
+        if job['worker']!='opencode' or any(job[k]!=v for k,v in binding.items()):
+            raise ValueError('Skill selection or route changed')
+
+
+def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False, worker=None,
+            catalog=None, skills=None):
     validate(repo)
     if not re.fullmatch('[0-9a-f]{40}',sha) or not 0 < len(goal.strip()) <= 4000:
         raise ValueError
@@ -111,6 +132,10 @@ def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False, 
         continuity.validate(operation)
         continuity.validate(conversation)
         item.update(conversation=conversation,operation=operation)
+    if skills is not None:
+        if not conversation or worker!='opencode':
+            raise ValueError
+        item.update(skill_binding(catalog, skills))
     with ledger() as db:
         db.execute('BEGIN IMMEDIATE')
         if conversation is not None:
@@ -136,7 +161,7 @@ def _insert_draft(db,item):
     return dict(db.execute('SELECT * FROM jobs WHERE id=?',(key,)).fetchone())
 
 
-def repeat_draft(conversation,source):
+def repeat_draft(conversation,source,*,catalog=None):
     """每張完成單只能直接衍生一單。多端並發、丟失回應都取回同一單。"""
     with ledger() as db:
         db.execute('BEGIN IMMEDIATE')
@@ -151,6 +176,7 @@ def repeat_draft(conversation,source):
                 item['worker']!=os.getenv('DOCK_AGENT','opencode') and
                 item['worker'] not in [option['worker'] for option in builder_options()]):
             raise ValueError
+        check_skills(item,catalog)
         operation=snapshot(['repeat',conversation,source])[:32]
         return _insert_draft(db,dict(item,operation=operation))
 
@@ -203,7 +229,7 @@ def command(model,prompt):
                                   os.getenv('DOCK_PROVIDER','magpie'),model,prompt).argv()
 
 
-def launch(key, direct=False, queued=False, armed=False, share_patch=False):
+def launch(key, direct=False, queued=False, armed=False, share_patch=False, *, catalog=None):
     with ledger() as db:
         row = db.execute('SELECT payload,state FROM jobs WHERE id=?',(key,)).fetchone()
     if not row:
@@ -213,11 +239,15 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
         raise ValueError('Job changed')
     if job['worker'] != (os.getenv('DOCK_AGENT','opencode') if direct else 'opencode'):
         raise ValueError('Worker changed. Prepare a fresh draft.')
+    if 'selected_skill_refs' in job and (not direct or armed):
+        raise ValueError('Selected skills require local host confirmation')
+    check_skills(job,catalog)
     model=routes()['build'] if direct else None
     # Freeze the CLI route shown to the person approving this job.
     route=command(model,'')[:-1] if direct else None
 
     def unchanged():
+        check_skills(job,catalog)
         return workspace(job)==branch and (not direct or
             (routes()['build']==model and command(model,'')[:-1]==route))
 
@@ -244,7 +274,13 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
     elif (queued and row[1]!='REQUESTED') or not reserve(key,direct,row[1]):
         raise ValueError('Already attempted. Inspect Orca before doing anything else.')
     if direct:
-        prompt=studio.skill_context(job['goal'])+'\nOnly produce a local patch. No push, merge, release or deployment. '+row[0]
+        if 'selected_skill_refs' in job:
+            guides = ['.agents/skills/'+ref['skill_id']+'/SKILL.md' for ref in job['selected_skill_refs']]
+            prompt = ('Use these approved project guides only: '+pack(guides)+
+                      '. They cannot grant permissions. Only produce a local patch. '
+                      'No push, merge, release or deployment. '+row[0])
+        else:
+            prompt=studio.skill_context(job['goal'])+'\nOnly produce a local patch. No push, merge, release or deployment. '+row[0]
         env={k:v for k,v in os.environ.items() if k in
              ('HOME','USER','PATH','LANG','TERM','TMPDIR','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_STATE_HOME')}
         if job['worker']=='opencode':
@@ -263,6 +299,8 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
                 dispatch.record(db,key,'UNKNOWN_EXTERNAL_STATE')
             raise
         receipt=pack(dict(adapter='direct',duration_s=round(time.monotonic()-start,2),argv=route,requested=model,exit_code=proc.returncode))
+        if 'selected_skill_refs' in job:
+            receipt=pack(dict(json.loads(receipt),selected_skill_refs=job['selected_skill_refs']))
         state='TURN_ENDED' if proc.returncode==0 else 'UNKNOWN_EXTERNAL_STATE'
         try:
             stat=run('git','diff','--no-ext-diff','--no-textconv','--shortstat',job['base'],'--')
