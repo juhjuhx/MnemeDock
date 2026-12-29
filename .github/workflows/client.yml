@@ -45,7 +45,7 @@ jobs:
           - {os: ubuntu-24.04, target: android}
           - {os: windows-2022, target: windows}
           - {os: ubuntu-24.04, target: linux}
-          - {os: macos-26, target: ios}
+          - {os: macos-15, target: ios}
     env:
       TARGET: ${{ matrix.target }}
       PYTHONUTF8: '1'

@@ -13,6 +13,7 @@ from pathlib import Path
 from test_lab import png
 
 seen=[]
+slow=threading.Event()
 class Model(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path!='/v1/models':
@@ -34,6 +35,8 @@ class Model(http.server.BaseHTTPRequestHandler):
         if seen[-1]['stream']:
             self.send_header('Content-Type','text/event-stream')
             self.end_headers()
+            if seen[-1]['messages'][-1]['content']=='延遲回傳':
+                slow.wait(7)
             for chunk in ['demo ','answer']:
                 self.wfile.write(('data: '+json.dumps(dict(model='demo',choices=[dict(delta=dict(content=chunk))]))+'\n\n').encode())
             self.wfile.write(b'data: [DONE]\n\n')
@@ -310,6 +313,13 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             assert owner.input_value('#message')=='第一份草稿' and not owner.input_value('#upload')
             owner.locator('#message').dispatch_event('keydown',dict(key='Enter',isComposing=True))
             assert len(seen)==count
+            owner.fill('#message','請記住我的偏好：先列摘要')
+            owner.once('dialog',lambda d:d.dismiss())
+            owner.click('form button')
+            owner.wait_for_selector('#note:has-text("已取消")')
+            owner.once('dialog',lambda d:d.accept())
+            owner.click('form button')
+            owner.wait_for_selector('#note:has-text("候選已保存")')
             owner.click('#profile')
             profile=owner.locator('#profileDialog')
             def prompts(d):
@@ -319,7 +329,7 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             click(profile,'新增候選')
             owner.remove_listener('dialog',prompts)
             owner.once('dialog',lambda d:d.accept())
-            click(profile,'核准')
+            click(profile.locator('article:has-text("輸出 Markdown")'),'核准')
             profile.locator('article:has-text("APPROVED")').wait_for()
             click(profile,'取用預覽')
             click(profile,'加入輸入框')
@@ -358,6 +368,22 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
                 phone.close()
             assert len(seen)==count+1 and not errors, errors
             print('R09 empty/pin/archive/draft/attachment/profile/IME/three touch sizes + readback 1/0 PASS')
+            owner.click('#archived')
+            owner.fill('#message','延遲回傳')
+            owner.click('form button')
+            owner.wait_for_function('() => !!streamGate')
+            owner.click('[data-thread="'+second+'"]')
+            owner.wait_for_function('() => !busy')
+            assert owner.input_value('#message')=='第二份草稿'
+            slow.set()
+            owner.wait_for_function('''async id=>(await api("history",{conversation:id})).items.some(
+                t=>t.question==="延遲回傳"&&t.reply.answer)''',arg=first)
+            assert owner.evaluate('cid')==second and not owner.locator('#out article').count()
+            owner.click('#archived')
+            owner.click('[data-thread="'+first+'"]')
+            owner.wait_for_selector('#out article:has-text("延遲回傳")')
+            assert not owner.input_value('#message') and len(seen)==count+2
+            print('Switch mid-stream, same receipt, no replay PASS')
             browser.close()
             print('Mobile smoke passed')
     finally:

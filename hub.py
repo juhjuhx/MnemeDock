@@ -485,7 +485,7 @@ def preview_context(db,cid,model):
 
 
 def ask(topic, token, question, grant_id=None, selected=None, emit=None,
-        mode='chat',image=None,retry_of=None,*,cid=None,revision=None,context=None):
+        mode='chat',image=None,retry_of=None,*,cid=None,revision=None,context=None,expected_route=None):
     if mode not in ('chat','research','generate') or (image and mode!='chat'):
         raise ValueError
     if image:
@@ -515,6 +515,8 @@ def ask(topic, token, question, grant_id=None, selected=None, emit=None,
             if tuple(previous[:2]) != (topic, question):
                 raise ValueError
             return json.loads(previous[2]) if previous[2] else {'status':'UNKNOWN'}
+        if expected_route is not None and requested!=expected_route:
+            return {'status':'CONFLICT'}
         if revision is not None and pref.get('revision')!=revision:
             return {'status':'CONFLICT'}
         if pref.get('model') and requested!=pref['model']:
@@ -789,6 +791,10 @@ class UI(BaseHTTPRequestHandler):
                     elif op=='profile_memory':
                         if os.getenv('DOCK_OPERATOR_ADMIN')!='yes':
                             return self.send(pack(dict(status='READ_ONLY')))
+                        if obj.get('action')=='suggest':
+                            from operator_notes import suggestion
+                            continuity.storage(db,cid)
+                            return self.send(pack(dict(item=suggestion(obj['question']))))
                         import personal_memory
                         personal_memory.migrate(db)
                         result=personal_memory.handle(db,obj)
@@ -856,7 +862,7 @@ class UI(BaseHTTPRequestHandler):
                     except OSError:
                         pass
                 try:
-                    result=ask(obj['topic'],obj['id'],obj['question'],selected=obj.get('model'),mode=obj.get('mode','chat'),image=obj.get('image'),retry_of=obj.get('retry_of'),cid=cid,revision=obj.get('revision'),context=obj.get('context'),
+                    result=ask(obj['topic'],obj['id'],obj['question'],selected=obj.get('model'),mode=obj.get('mode','chat'),image=obj.get('image'),retry_of=obj.get('retry_of'),cid=cid,revision=obj.get('revision'),context=obj.get('context'),expected_route=obj.get('expected_route'),
                                emit=emit if os.getenv('DOCK_STREAM','1')=='1' else None)
                 except Exception:
                     result={'status':'ERROR'}

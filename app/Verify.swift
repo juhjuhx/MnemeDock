@@ -133,11 +133,24 @@ extension Client {
         await resume()
         el('#orders [data-job]').click()
         await wait(()=>!busy && el('#detail').textContent.includes(id))
+        const savedCid=cid
+        el('#connections').click()
+        await wait(()=>el('#operatorConnections .op-info'))
+        el('#operatorConnections').close()
+        el('#pin').click()
+        await wait(()=>!busy && activeThread().pinned)
+        el('#profile').click()
+        await wait(()=>el('#profileDialog')?.textContent.includes('共 0 筆'))
+        el('#profileDialog').close()
+        el('#new').click()
+        if(cid || file.files.length || q.value)throw Error('draft isolation')
+        el('[data-thread="'+savedCid+'"]').click()
+        await wait(()=>!busy && cid===savedCid && el('#orders [data-job]')?.dataset.job===id)
         return [cid,id,el('#orders').childElementCount]
         """, arguments:["token":token], in:nil, in:.page) { result in
             clicks.cancel()
             if case let .success(value) = result, let row=value as? [Any], row.count==3, row[2] as? Int == 1 {
-                print("Attachment cancel/text/image/remove/offline, 48 states, download bytes PASS")
+                print("Attachment cancel/text/image/remove/offline, 48 states, download bytes, connections, pin, memory, same job PASS")
                 print("Read back",row)
                 self.message = "PASS"
             } else { print("Web journey failed") }

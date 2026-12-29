@@ -77,7 +77,7 @@ class ReceiptView:
                            'CANCELLED','FAILED','REVIEW_PENDING','COMPLETED','UNKNOWN_EXTERNAL_STATE'):
             phase = 'UNKNOWN_EXTERNAL_STATE'
         worker = mapping(job['payload']).get('worker')
-        if worker not in ('opencode','codex','orca','mira'):
+        if worker not in ('opencode','codex','orca','mira','paseo'):
             worker = 'unknown'
         receipt = mapping(job['receipt'])
         code, seconds = receipt.get('exit_code'), receipt.get('duration_s')

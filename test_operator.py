@@ -76,3 +76,9 @@ class Operator(unittest.TestCase):
             self.assertNotIn('codex',[x['worker'] for x in hub.builder_options()])
             with self.assertRaises(ValueError):
                 hub.prepare('a/b','a'*40,'new',self.cid,'c'*32,worker='codex')
+
+    def test_model_change_after_preview_fails_closed(self):
+        with patch('hub.chat') as model:
+            result=hub.ask(self.topic,'f'*32,'確認此路由',cid=self.cid,expected_route='b/new')
+            self.assertEqual(result['status'],'CONFLICT')
+            model.assert_not_called()

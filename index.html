@@ -480,13 +480,13 @@ async function stream(args,generation){
  const parts=buffer.split('\n');buffer=parts.pop()
  for(const part of parts){
  const event=JSON.parse(part)
+ if(event.result)result=event.result
  if(generation!==actionNumber)continue
  if(event.phase)note.textContent=event.phase
  if(event.delta){line.append(document.createTextNode(event.delta));bottom()}
- if(event.result)result=event.result
  }
  }
- if(generation!==actionNumber)return
+ if(generation!==actionNumber)return result
  if(!result)throw Error()
  return result
  }finally{card.remove()}
@@ -831,13 +831,17 @@ async function sendTurn(payload,retry=false){
  sessionStorage.setItem('turn:'+host+cid,pending.id)
  const generation=actionNumber
  pending.revision=activeThread()?.revision??0
+ pending.expected_route=currentChatRoute()||null
  if(!retry&&payload.mode==='chat'&&transfer?.id===cid&&transfer.model===currentChatRoute())pending.context=transfer.digest
  transfer=null
  unlockNavigation()
+ const targetKey=draftKey(),submitted=q.value
  const reply=await stream(pending,generation)
+ if(reply&&(!reply.status||reply.status==='UNKNOWN')&&sessionStorage.getItem(targetKey)===submitted)
+  sessionStorage.removeItem(targetKey)
  if(generation!==actionNumber)return
  streamGate=null
- if(!reply.status||reply.status==='UNKNOWN')sessionStorage.removeItem(draftKey())
+
  if(reply.status==='UNKNOWN'){
  q.value='';await resume();note.textContent=missingRoute(reply)?routeHint:'UNKNOWN · 待核對，未自動重送';return
  }
@@ -854,6 +858,21 @@ el('form').onsubmit=e=>{
  const name=topic.value.trim()
  if(!text||!name){note.textContent='請輸入對話名稱和問題。';return}
  const kind=mode.value,f=file.files[0]
+ if(/^請記住(?:我的偏好|這項事實)：/.test(text)){
+  if(!managed||f||kind!=='chat'){
+   note.textContent='請在管理端的文字聊天中提出記憶。未外送。';return
+  }
+  const conversation=await ensureConversation()
+  const {item}=await api('profile_memory',{action:'suggest',conversation,question:text})
+  if(!item){note.textContent='只接受一行 160 字以內的非敏感文字。未外送。';return}
+  if(!confirm('只在本機建立待審候選？不呼叫模型。\n'+item.subject+' · '+item.value)){
+   note.textContent='已取消，未保存記憶、未外送。';return
+  }
+  const r=await api('profile_memory',{action:'propose',conversation,...item})
+  if(r.status!=='OK'){note.textContent='未儲存，請核對內容或同一主題候選。';return}
+  q.value='';stash();await resume()
+  note.textContent='候選已保存，請至個人記憶核准。未外送。';return
+ }
  if(kind==='chat'&&el('#model').selectedOptions[0]?.disabled){note.textContent='原模型已移除，請明確選擇聊天模型。';return}
  if(kind==='chat'&&!f&&!text.startsWith('/chat ')){
  if(/^(?:\/?status|主機狀態|主机状态|有哪些代理在跑)[？?]?$/i.test(text))return monitor()
@@ -1064,7 +1083,7 @@ async function inspectOrder(id,expected=undefined){
  meta.open=['DRAFT','REQUESTED'].includes(job.state)
  node(meta,'summary','目的、權限與完整單號')
  const dl=node(meta,'dl','')
- for(const [k,v] of Object.entries({'目的專案':item.repo,'Revision':item.base,'執行器':item.worker,'外送範圍':info.spec?.scope||'依主機核准路由與工作區權限','預算':info.spec?.budget??'未回報 · 主機須先核對','對話 ID':item.conversation||'舊版未記錄','單號':id,'操作 ID':item.operation||'舊版未記錄'})){
+ for(const [k,v] of Object.entries({'目的專案':item.repo,'Revision':item.base,'執行器':item.worker,'施工模型':item.build_route||'主機核對','技能':item.selected_skill_refs?.map(x=>x.skill_id+' '+x.version).join('、')||'未選擇','外送範圍':info.spec?.scope||'依主機核准路由與工作區權限','預算':info.spec?.budget??'未回報 · 主機須先核對','對話 ID':item.conversation||'舊版未記錄','單號':id,'操作 ID':item.operation||'舊版未記錄'})){
  node(dl,'dt',k);node(dl,'dd',v)
  }
  progress(box,id)
@@ -1244,7 +1263,11 @@ for(const [id,panel] of [['pick','models'],['connections','connections'],['worke
   openOperator(panel)
  }
 }
-window.addEventListener('operatorchange',()=>{if(host&&!busy)models().catch(offline)})
+window.addEventListener('operatorchange',event=>{
+ if(!host||busy)return
+ if(event.detail.action==='select')el('#builder').value=''
+ models().then(()=>{if(activeThread()?.model)showRoute(activeThread().model)}).catch(offline)
+})
 
 ;
 /* Owner credentials and endpoint configuration never cross this UI boundary. */
