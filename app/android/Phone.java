@@ -29,6 +29,9 @@ public final class Phone extends Activity {
     private String topic;
     private boolean jobs;
     private int generation;
+    private static final int PAGE_SIZE=20;
+    private int inboxOffset;
+    private boolean inboxDetail;
     private boolean scanning, writing, inbox, qr2, offline, resumed;
     private String shared;
     private Network lastNetwork;
@@ -132,7 +135,7 @@ public final class Phone extends Activity {
             return;
         }
         if(code==7 && result==RESULT_OK && data!=null) {
-            inbox=false;
+            inbox=false; inboxOffset=0;
             topic=null; jobs=false;
             load(data.getStringExtra("qr"));
         } else scanning=false;
@@ -146,6 +149,7 @@ public final class Phone extends Activity {
     @Override public void onBackPressed() {
         if(writing)return;
         if(editor!=null) { cancelEdit();return; }
+        if(inbox && inboxDetail) { load(null);return; }
         if(topic!=null || jobs || inbox) { topic=null; jobs=false; inbox=false; load(null); }
         else finish();
     }
@@ -165,7 +169,7 @@ public final class Phone extends Activity {
             runOnUiThread(()->{
                 writing=false;
                 shared=null;
-                topic=null; jobs=inbox=qr2=false;
+                topic=null; jobs=inbox=qr2=false; inboxOffset=0;
                 if(!ok)Toast.makeText(this,"未能確認清除，請在 Mac 撤銷手機",Toast.LENGTH_LONG).show();
                 load(null);
             });
@@ -203,11 +207,15 @@ public final class Phone extends Activity {
         button("回到對話清單",()->{inbox=false;load(null);});
         if(pendingItem!=null)pending(pendingItem);
         else button("快速記錄",this::compose);
-        if(rows.length()==0)text("目前沒有紀錄",17);
+        text("第 "+(inboxOffset/PAGE_SIZE+1)+" 頁",15);
+        if(inboxOffset>0)button("較新記錄",()->{inboxOffset-=PAGE_SIZE;load(null);});
+        if(rows.length()==PAGE_SIZE)button("較早記錄",()->{inboxOffset+=PAGE_SIZE;load(null);});
+        if(rows.length()==0)text(inboxOffset==0?"目前沒有紀錄":"沒有更早的記錄",17);
         for(int i=0;i<rows.length();i++) {
             JSONObject item=rows.optJSONObject(i);
             if(item==null)continue;
             button(item.optString("status")+" · "+item.optString("title"),()->{
+                inboxDetail=true;
                 screen(item.optString("title"));
                 text(item.optString("status")+" · v"+item.optInt("version")+" · "+item.optString("kind"),16);
                 button("回到收件匣",()->load(null));
@@ -253,6 +261,7 @@ public final class Phone extends Activity {
                 prefs.edit().remove("pending").commit();
                 runOnUiThread(()->{
                     if(run!=generation)return;
+                    if(editor!=null)inboxOffset=0;
                     editor=null; inbox=true; writing=false;
                     load(null);
                 });
@@ -281,6 +290,8 @@ public final class Phone extends Activity {
             return;
         }
         screen(qr==null?"正在接回…":"配對中…");
+        inboxDetail=false;
+        final int offset=inboxOffset;
         final String selected=topic;
         final boolean showJobs=jobs, showBox=inbox || prefs.contains("pending");
         io.execute(()->{
@@ -299,6 +310,7 @@ public final class Phone extends Activity {
                 String[] device=unseal("device").split(":");
                 boolean canWrite=Endpoint.writable(device);
                 JSONObject body=new JSONObject().put("op",showBox?"inbox":showJobs?"jobs":selected==null?"topics":"history");
+                if(showBox)body.put("before",offset);
                 if(selected!=null && !showBox) body.put("topic",selected);
                 JSONArray rows=readDevice(device,body);
                 JSONObject pendingItem=prefs.contains("pending")?new JSONObject(unseal("pending")):null;
@@ -317,7 +329,7 @@ public final class Phone extends Activity {
                     });
                     if(qr2 && selected==null && !showJobs) {
                         button("快速記錄",this::compose);
-                        button("收件匣",()->{inbox=true;load(null);});
+                        button("收件匣",()->{inboxOffset=0; inbox=true;load(null);});
                     }
                     if(rows.length()==0)text("目前沒有紀錄",17);
                     for(int i=0;i<rows.length();i++) {

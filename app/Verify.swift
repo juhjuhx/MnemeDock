@@ -218,7 +218,7 @@ extension Client {
                         self.gateway.phone.action(false)
                         let signal=Mac.delegate.qaFolder!.appendingPathComponent("revoke")
                         DispatchQueue.global(qos:.userInitiated).async {
-                            for _ in 0..<800 {
+                            for _ in 0..<1440 {
                                 if FileManager.default.fileExists(atPath:signal.path) {
                                     DispatchQueue.main.async {
                                         print("Request Mac revocation")

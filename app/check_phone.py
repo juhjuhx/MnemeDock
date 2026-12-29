@@ -30,14 +30,17 @@ def exercise(args,work,env):
         return ET.fromstring(adb('exec-out','cat','/sdcard/qr.xml'))
 
     def find(title,tap=False):
-        tree=ui()
-        for node in tree.iter('node'):
-            if title in node.get('text',''):
-                if tap:
-                    x,y,X,Y=map(int,re.findall(r'\d+',node.get('bounds')))
-                    adb('shell','input','tap',str((x+X)//2),str((y+Y)//2))
-                return
-        raise RuntimeError('missing '+title+' in '+str([n.get('text')[:45] for n in tree.iter('node') if n.get('text')][:8]))
+        matches=[]
+        def visible():
+            matches[:] = [node for node in ui().iter('node') if title in node.get('text','')]
+            return bool(matches)
+        try:
+            wait(visible,20)
+        except TimeoutError:
+            raise RuntimeError('Missing expected screen element: '+title) from None
+        if tap:
+            x,y,X,Y=map(int,re.findall(r'\d+',matches[0].get('bounds')))
+            adb('shell','input','tap',str((x+X)//2),str((y+Y)//2))
 
     def launch():
         adb('shell','am','start','-W','-n',package+'/.Phone')
@@ -87,7 +90,7 @@ def exercise(args,work,env):
         launch()
         find('掃描 Mac',True)
         print("scan time",int(time.monotonic()-started),flush=True)
-        wait((work/'phone/device').exists,15)
+        wait((work/'phone/device').exists,max(1,55-(time.monotonic()-started)))
         assert (work/'phone/device').read_text().startswith('MD3:')
         print('Direct private network, no reverse tunnel PASS',flush=True)
         camera.unlink()
@@ -139,6 +142,35 @@ def exercise(args,work,env):
             print('Magpie free plan → Android readback PASS',flush=True)
             find('回到收件匣',True)
             time.sleep(2)
+        # Populate only the disposable fixture. Exercise page navigation and
+        # old-draft submission through the actual paired Android client.
+        import workspace
+        with sqlite3.connect(work/'orders.sqlite') as fixture:
+            seed=inbox.Inbox(lambda query:workspace.plan(fixture,query))
+            for n in range(22):
+                saved=seed.capture(dict(id='%032x'%(n+1),kind='note',submit=False,
+                                        title='Archive%02d'%n,body='archived note'))
+                if n==0:
+                    seed.dispatch(dict(action='save',id=saved['id'],version=saved['version'],
+                                       result='earlier document'))
+            assert len(seed.list())==20 and len(seed.list(20))==3
+        find('重新整理',True)
+        find('較早記錄',True)
+        find('DONE · Archive00',True)
+        find('earlier document')
+        find('回到收件匣',True)
+        find('DRAFT · Archive01',True)
+        find('送交主機批准',True)
+        find('確認送交',True)
+        find('PENDING · Archive01')
+        find('較新記錄',True)
+        find('DRAFT · Archive21')
+        with sqlite3.connect(work/'orders.sqlite') as fixture:
+            seed=inbox.Inbox(lambda query:workspace.plan(fixture,query))
+            previous=seed.list(20)
+            assert len(previous)==3 and previous[0]['id']=='%032x'%2
+            assert previous[0]['status']=='PENDING' and previous[1]['result']=='earlier document'
+        print('Android inbox page 2: earlier result, same draft submitted once, page 1 PASS',flush=True)
         (work/'revoke').touch()
         wait(lambda: not (work/'phone/device').exists(),12)
         find('重新整理',True)
