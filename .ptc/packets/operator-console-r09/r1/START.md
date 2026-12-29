@@ -1,0 +1,2 @@
+# R09 Operator Console
+Read SPEC; same #4 canonical queue, existing writer. Control branch only; no product code deployment. HTML synthetic, CSS and pure JS seed not integrated; verify source/host and implement exact CI. Owner wants manual operation, Auto optional.

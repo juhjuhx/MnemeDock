@@ -1,0 +1,61 @@
+[
+  {
+    "name": "assistant-ui/assistant-ui",
+    "default": "main",
+    "license": "MIT",
+    "desc": "Typescript/React Library for AI Chat 💬🚀",
+    "url": "https://github.com/assistant-ui/assistant-ui",
+    "sha": "671c35a1dfb9ddef401bf87b641bf166e092689e"
+  },
+  {
+    "name": "radix-ui/primitives",
+    "default": "main",
+    "license": "MIT",
+    "desc": "Radix Primitives is an open-source UI component library for building high-quality, accessible design systems and web apps. Maintained by @workos.",
+    "url": "https://github.com/radix-ui/primitives",
+    "sha": "c86dc05ec93f24ef1a1475d551124abd7335365a"
+  },
+  {
+    "name": "pacocoursey/cmdk"
+  },
+  {
+    "name": "floating-ui/floating-ui",
+    "default": "master",
+    "license": "MIT",
+    "desc": "A JavaScript library to position floating elements and create interactions for them.",
+    "url": "https://github.com/floating-ui/floating-ui",
+    "sha": "267c995f139f2beabf9d38a2e3c5fa2f02ddaddd"
+  },
+  {
+    "name": "TanStack/virtual",
+    "default": "main",
+    "license": "MIT",
+    "desc": "🤖 Headless UI for Virtualizing Large Element Lists in JS/TS, React, Solid, Vue and Svelte",
+    "url": "https://github.com/TanStack/virtual",
+    "sha": "8235608ec222a82bb2a990f6c56f0e7ffcc15a2d"
+  },
+  {
+    "name": "emilkowalski/sonner",
+    "default": "main",
+    "license": "MIT",
+    "desc": "An opinionated toast component for React.",
+    "url": "https://github.com/emilkowalski/sonner",
+    "sha": "0d32cb4cdab9bba16d373bd2b73450c1ae4a321b"
+  },
+  {
+    "name": "nextlevelbuilder/ui-ux-pro-max-skill",
+    "default": "main",
+    "license": "MIT",
+    "desc": "An AI skill that provides design intelligence for building professional UI/UX across multiple platforms.",
+    "url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+    "sha": "c5bf3c9af7498dd38ffc0cf74b3c244208d42ea6"
+  },
+  {
+    "name": "getpaseo/paseo",
+    "default": "main",
+    "license": "NOASSERTION",
+    "desc": "Orchestrate multiple coding agents from desktop and mobile",
+    "url": "https://github.com/getpaseo/paseo",
+    "sha": "970afa9fffcaf04ab3f6071e6b534e61da83971a"
+  }
+]
