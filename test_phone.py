@@ -104,6 +104,18 @@ class DirectPhoneTests(unittest.TestCase):
                              ('en0','192.168.1.3',8),('lo0','10.1.1.5',24)]:
             self.assertIsNone(private_link(name,ip,mask))
 
+    def test_inbox_page_offset_is_a_read_only_request(self):
+        from app.phone import private_link
+        with tempfile.TemporaryDirectory() as path:
+            link=private_link('en0','10.4.1.7',24)
+            received=[]
+            state=Pairing(Path(path),received.append)
+            secret=state.invite(link).split(':')[-1]
+            token=state.handle('/pair',secret,{},link)['device']
+            for offset in (0,20,0):
+                state.handle('/read',token,dict(op='inbox',before=offset,action='run'),link)
+            self.assertEqual(received,[dict(op='inbox',before=n) for n in (0,20,0)])
+
     def test_network_scope_and_rotation(self):
         from app.phone import private_link
         with tempfile.TemporaryDirectory() as path:
