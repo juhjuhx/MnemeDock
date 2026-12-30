@@ -226,6 +226,36 @@ def envelope(bridge,task):
                 provider=task.provider, budget=0, scope='offline ACP diagnostic')
 
 
+def _matches(db,bridge,task,payload):
+    expected=dict(workspace=task.workspace,server=bridge.server_id,
+                  provider=task.provider,model=task.model)
+    return (payload.get('worker')=='paseo' and payload.get('operation')==task.operation
+            and payload.get('goal')=='offline ACP diagnostic'
+            and payload.get('diagnostic')==expected
+            and db.execute('SELECT 1 FROM job_links WHERE job=? AND operation=? AND conversation=?',
+                           (task.job,task.operation,payload.get('conversation'))).fetchone() is not None)
+
+
+def _enabled(db):
+    import operator_probe
+    return os.getenv('DOCK_READ_ONLY')!='yes' and operator_probe.enabled(db,'paseo')
+
+
+def request_diagnostic(ledger,bridge,task):
+    """主機離線驗收專用。只申請，批准與消耗仍走 Hub 原交易。"""
+    import dispatch
+    with ledger() as db:
+        db.execute('BEGIN IMMEDIATE')
+        row=db.execute("SELECT payload FROM jobs WHERE id=? AND state='DRAFT' AND receipt IS NULL",
+                       (task.job,)).fetchone()
+        if not (row and _enabled(db) and dispatch.intact(db,task.job)
+                and _matches(db,bridge,task,json.loads(row[0]))):
+            return False
+        db.execute("UPDATE jobs SET state='REQUESTED' WHERE id=?",(task.job,))
+        dispatch.record(db,task.job,'REQUESTED')
+        return True
+
+
 def execute(ledger,bridge,task,ticket,*,read_only=False):
     """Host-only. Readback cannot consume approval; UNKNOWN never enables replay."""
     import dispatch
@@ -235,9 +265,7 @@ def execute(ledger,bridge,task,ticket,*,read_only=False):
         if not job or not dispatch.intact(db,task.job):
             return _result(task,'BLOCKED','JOB')
         payload=json.loads(job[0])
-        if (payload.get('worker')!='paseo' or payload.get('operation')!=task.operation
-                or payload.get('diagnostic')!=dict(workspace=task.workspace,server=bridge.server_id,
-                                                  provider=task.provider,model=task.model)):
+        if not _matches(db,bridge,task,payload):
             return _result(task,'BLOCKED','SCOPE')
         if job[1]=='TURN_ENDED':
             return json.loads(job[2])
@@ -250,7 +278,13 @@ def execute(ledger,bridge,task,ticket,*,read_only=False):
         if candidate!=task:
             return False
         with ledger() as db:
-            return dispatch.consume(db,task.job,ticket,spec)
+            if not dispatch.consume(db,task.job,ticket,spec):
+                return False
+            # 在相同寫入交易內核對停用狀態，拒絕時不留下已消耗的批准。
+            if not _enabled(db):
+                db.rollback()
+                return False
+            return True
 
     observed=bridge.readback(task) if read_only else bridge.dispatch(task,claim)
     if observed.get('evidence') and observed.get('reason')=='SYNTHETIC':

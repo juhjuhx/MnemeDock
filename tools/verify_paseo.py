@@ -59,7 +59,7 @@ def verify():
     import os
     from unittest.mock import patch
     import continuity, dispatch, hub
-    from operator_paseo import execute, envelope
+    from operator_paseo import execute, envelope, request_diagnostic
     with isolated() as qa, patch.dict(os.environ,DOCK_HOME=str(qa.cwd.parent/'hub')):
         operation=secrets.token_hex(16)
         with hub.ledger() as db:
@@ -68,7 +68,8 @@ def verify():
                 goal='offline ACP diagnostic',diagnostic=dict(workspace=qa.workspace,
                 server=qa.server_id,provider='qa',model='qa-1')))
         task=Task(row['id'],operation,qa.workspace)
-        hub.request_work(task.job)
+        check(request_diagnostic(hub.ledger,qa.bridge,task),'host-only request')
+        check(not request_diagnostic(hub.ledger,qa.bridge,task),'duplicate request')
         with hub.ledger() as db:
             ticket,code=dispatch.gate(db,task.job,envelope(qa.bridge,task))
         wrong=Paseo(qa.home,'srv_'+'0'*12,qa.cwd)

@@ -94,6 +94,23 @@ class Isolated(unittest.TestCase):
         with self.assertRaises(ValueError):
             check.submit(hub,self.cid,'c'*32)
 
+    def test_paseo_rejects_draft(self):
+        import types, operator_paseo
+        result=check.submit(hub,self.cid,'a'*32)
+        key=result['id']
+        with hub.ledger() as db:
+            job=hub.dispatch.inspect(db,key)['job']
+            self.assertEqual(job['state'],'DRAFT')
+            self.assertIsNone(job['receipt'])
+            self.assertEqual(json.loads(job['payload'])['diagnostic'],'fixed-ack-v1')
+        self.assertFalse(operator_paseo.request_diagnostic(
+            hub.ledger,types.SimpleNamespace(server_id='srv_'+'0'*12),
+            operator_paseo.Task(key,'a'*32,'wks_'+'0'*16)))
+        with self.assertRaises(ValueError):
+            hub.request_work(key)
+        with hub.ledger() as db:
+            self.assertEqual(hub.dispatch.inspect(db,key)['job'],job)
+
 
 class Relay(unittest.TestCase):
     def test_only_fixed_synthetic_prompt_reaches_gateway_once(self):
