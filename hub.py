@@ -210,6 +210,14 @@ def repeat_draft(conversation,source):
 
 def reserve(key, direct=False, expected="DRAFT"):
     with ledger() as db:
+        db.execute('BEGIN IMMEDIATE')
+        row=db.execute('SELECT payload FROM jobs WHERE id=?',(key,)).fetchone()
+        if row and 'bridge' in (job:=json.loads(row[0])):
+            import dock_registry
+            if (not direct or not dispatch.intact(db,key) or not dock_registry.can_launch(db,job)
+                    or operator_sources.roles(db)['build']!=job['build_route']
+                    or not operator_probe.enabled(db,'opencode')):
+                return False
         return db.execute("""UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE', receipt=?
             WHERE id=? AND state=? AND state IN ('DRAFT','REQUESTED')
             AND NOT EXISTS (SELECT 1 FROM gates WHERE gates.job=jobs.id AND phase IN ('WAITING','APPROVED')
@@ -342,7 +350,10 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
         import time
         start=time.monotonic()
         try:
-            proc=subprocess.run([*route,prompt],env=env,timeout=1800,check=False)
+            if 'bridge' in job:
+                proc=dock_registry.run_isolated(subprocess,route,prompt,job)
+            else:
+                proc=subprocess.run([*route,prompt],env=env,timeout=1800,check=False)
         except (OSError,SubprocessError,KeyboardInterrupt):
             with ledger() as db:
                 dispatch.record(db,key,'UNKNOWN_EXTERNAL_STATE')

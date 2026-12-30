@@ -13,6 +13,7 @@ NATIVE={'paseo':['paseo-plugin.json','index.client.tsx','index.server.ts','share
 
 def build(output):
     output.mkdir(parents=True,exist_ok=True)
+    manifest={}
     sums=[]
     for host,names in NATIVE.items():
         path=output/(host+'.zip')
@@ -21,8 +22,14 @@ def build(output):
                 z.writestr(zipfile.ZipInfo(name),(ROOT/name).read_bytes())
             for name in ['pin.json','.mcp.json',*names]:
                 z.writestr(zipfile.ZipInfo(name),(ROOT/'integrations'/host/name).read_bytes())
+            z.writestr(zipfile.ZipInfo('README.md'),(ROOT/'docs/R09-FINAL.md').read_bytes())
             z.writestr(zipfile.ZipInfo('install.py'),(ROOT/'tools/plugin_install.py').read_bytes())
-        sums.append(hashlib.sha256(path.read_bytes()).hexdigest()+'  '+path.name)
+        digest=hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest[host]=dict(file=path.name,sha256=digest,source=json.loads((ROOT/'integrations'/host/'pin.json').read_text()))
+        sums.append(digest+'  '+path.name)
+    index=output/'manifest.json'
+    index.write_text(json.dumps(manifest,indent=2)+'\n')
+    sums.append(hashlib.sha256(index.read_bytes()).hexdigest()+'  manifest.json')
     (output/'SHA256SUMS').write_text('\n'.join(sums)+'\n')
 
 

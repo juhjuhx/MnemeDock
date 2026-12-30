@@ -83,7 +83,7 @@ class PluginTest(unittest.TestCase):
                     hub.launch(job,direct=True)
             counter=self.root/'count'
             worker=self.root/'opencode'
-            worker.write_text('#!/bin/sh\necho 1 >> "$HOME/count"\n')
+            worker.write_text('#!/bin/sh\n[ "$PWD" = "$HOME" ] && [ "$2" = "--standalone" ] || exit 9\necho 1 >> "$PATH/count"\n')
             worker.chmod(0o700)
             with patch.dict(os.environ,DOCK_BRIDGE_FREE_MODEL=route,PATH=str(self.root),HOME=str(self.root)), \
                     patch.object(hub,'workspace',return_value='dock/test'),patch.object(hub,'run',return_value=''), \
@@ -95,6 +95,21 @@ class PluginTest(unittest.TestCase):
                     hub.launch(job,direct=True)
             for _ in range(2):
                 self.assertEqual(self.call('get_receipt',id=job)['phase'],'TURN_ENDED')
+            self.assertEqual(counter.read_text(),'1\n')
+            second=self.call('submit_draft',goal='race',operation='8'*32)['id']
+            checks=[]
+            def verify(_):
+                checks.append(1)
+                if len(checks)==2:
+                    self.change('orca','revoke')
+                return 'dock/test'
+            with patch.dict(os.environ,DOCK_BRIDGE_FREE_MODEL=route,PATH=str(self.root)), \
+                    patch.object(hub,'workspace',side_effect=verify), \
+                    patch('builtins.input',return_value=second),patch('builtins.print'):
+                with self.assertRaises(ValueError):
+                    hub.launch(second,direct=True)
+            self.assertEqual(len(checks),2)
+            self.assertEqual(hub.preview(second)['state'],'DRAFT')
             self.assertEqual(counter.read_text(),'1\n')
 
     def test_archive(self):

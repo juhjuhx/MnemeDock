@@ -1324,6 +1324,7 @@ async function hostCards(rows, api, readonly) {
     add(art,'div',it.role+' · '+(it.port?'127.0.0.1:'+it.port:'stdio · 無埠'),'op-meta')
     add(art,'p',(it.enabled?'● ':'○ ')+it.status)
     add(art,'small',[it.version,it.checked].filter(Boolean).join(' · '))
+    if(it.workspace)add(art,'div','工作區 · '+it.workspace,'op-meta')
     const d = document.createElement("details"); const s = document.createElement("summary"); s.textContent = "設定"; d.appendChild(s)
     const pid = it.id + "-"
     const hostIn = document.createElement("input"); hostIn.maxLength = 32; hostIn.pattern = "[0-9a-f]{32}"; hostIn.placeholder = "32hex"; hostIn.value = it.host || ""; d.appendChild(F(pid + "host", "主機", hostIn))

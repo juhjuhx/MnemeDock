@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import time
+import tempfile
 
 import continuity
 import dispatch
@@ -49,6 +50,7 @@ def manage(db,obj):
     host=registry(db)
     admin=sources._admin()
     items=[]
+    targets=dict(orca='≥1.4.276',paseo='0.23.2',alma='95894901',magpie='0.1.8056',mira='Rust 0.6.2')
     for key in wire.HOSTS:
         state=read(db,key)
         gateway=key=='magpie'
@@ -56,7 +58,7 @@ def manage(db,obj):
         items.append(dict(id=key,name=key.title(),role='模型目錄與 MCP' if gateway else 'MCP 插件',
             protocol='http' if gateway else 'stdio',port=current.get('port',sources._port() if gateway else None),
             host=host,workspace=(state.get('candidate') or current).get('workspace',os.getenv('DOCK_REPO','')),
-            version='MCP v1 · 宿主版本未驗',checked=state.get('checked',''),status=state['status'],
+            version='目標 '+targets[key]+' · 本機版本未驗',checked=state.get('checked',''),status=state['status'],
             revision=state['revision'],enabled=bool(current)))
     if obj.get('action')=='list':
         return dict(status='OK',admin=admin,items=items)
@@ -106,10 +108,27 @@ def manage(db,obj):
     return dict(status=state['status'])
 
 
+def run_isolated(runner,route,prompt,job):
+    # The bridge only delivers the approved text. Do not inherit global tools or project config.
+    model=job['build_route']
+    provider=dict(npm='@ai-sdk/openai-compatible',name='Magpie',
+                  options=dict(baseURL='http://127.0.0.1:'+str(job['gateway_port'])+'/v1',apiKey='local'),
+                  models={model:dict(name=model)})
+    config=dict(provider=dict(magpie=provider),enabled_providers=['magpie'],model='magpie/'+model,
+                small_model='magpie/'+model,permission={'*':'deny'},autoupdate=False,share='disabled')
+    with tempfile.TemporaryDirectory() as home:
+        home=os.path.realpath(home)
+        env=dict(HOME=home,PATH=os.environ['PATH'],OPENCODE_CONFIG_CONTENT=json.dumps(config),
+                 OPENCODE_DISABLE_AUTOUPDATE='1',OPENCODE_DISABLE_DEFAULT_PLUGINS='1',
+                 OPENCODE_DISABLE_CLAUDE_CODE='1')
+        return runner.run([*route[:2],'--standalone',*route[2:],prompt],cwd=home,env=env,timeout=1800)
+
+
 def can_launch(db,job):
     b=job['bridge']
     route=job.get('build_route')
-    if (not sources._admin() or job['worker']!='opencode' or job.get('provider')!='magpie'
+    if (not sources._admin() or not sources._port() or job.get('gateway_port')!=sources._port()
+            or os.getenv('DOCK_PROVIDER','magpie')!='magpie' or job['worker']!='opencode' or job.get('provider')!='magpie'
             or b['budget']!=0 or not route or not route.endswith(':free')
             or route!=os.getenv('DOCK_BRIDGE_FREE_MODEL')):
         return False
@@ -143,7 +162,7 @@ def execute(db,key,g,name,args,insert):
         item=dict(repo=g['workspace'],base=g['base'],goal=args['goal'],worker='opencode',
                   mode='local patch only',revision=1,conversation=cid,operation=args['operation'],
                   provider=os.getenv('DOCK_PROVIDER','magpie'),build_route=sources.roles(db)['build'],
-                  bridge=binding)
+                  bridge=binding,gateway_port=sources._port())
         try:
             job=insert(db,item)
         except ValueError:
@@ -223,4 +242,7 @@ if __name__=='__main__':
     for field in ('workspace','base','conversation'):
         parser.add_argument(field)
     with hub.ledger() as db:
-        bind(db,**vars(parser.parse_args()))
+        try:
+            bind(db,**vars(parser.parse_args()))
+        except FileExistsError:
+            parser.error('已有授權，請先在主機撤銷，原授權未變更。')
