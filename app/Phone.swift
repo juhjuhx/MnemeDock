@@ -109,10 +109,12 @@ import CoreImage
     }
     func devices() {
         guard alert == nil, Mac.delegate.window.attachedSheet == nil else { return }
-        let saved = FileManager.default.fileExists(atPath:folder.appendingPathComponent("device").path)
+        let entry = try? String(contentsOf:folder.appendingPathComponent("device"),encoding:.utf8)
+        let saved = entry != nil
+        let scope = entry?.hasPrefix("MD3:") == true ? "可讀回及提交待批准草稿" : "舊版唯讀，請重新配對"
         let sheet = NSAlert()
         sheet.messageText = saved ? "已授權 1 部手機" : "尚未配對手機"
-        sheet.informativeText = saved ? "Android · 可讀回及提交待批准草稿。重新連線只會恢復本機接收服務，手機仍需原授權。" : "請先載入對話，兩端連上同一私人網路後建立邀請。"
+        sheet.informativeText = saved ? "Android · \(scope)。重新連線只會恢復本機接收服務，手機仍需原授權。" : "請先載入對話，兩端連上同一私人網路後建立邀請。"
         sheet.addButton(withTitle:"關閉")
         sheet.addButton(withTitle:saved ? "重新連線" : "建立邀請")
         if saved { sheet.addButton(withTitle:"撤銷手機") }
@@ -123,7 +125,8 @@ import CoreImage
                 if !saved { self.action(false); return }
                 do {
                     try self.start()
-                    Mac.delegate.status.stringValue="手機接收服務已啟動 · 請在手機重新連線"
+                    Mac.delegate.status.stringValue="正在核對手機連線…"
+                    self.send("status")
                 } catch { Mac.delegate.status.stringValue="請先在 Mac 登入並載入對話" }
             }
         }

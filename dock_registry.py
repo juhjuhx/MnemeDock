@@ -55,7 +55,7 @@ def manage(db,obj):
         current=state.get('active',{})
         items.append(dict(id=key,name=key.title(),role='模型目錄與 MCP' if gateway else 'MCP 插件',
             protocol='http' if gateway else 'stdio',port=current.get('port',sources._port() if gateway else None),
-            host=host,workspace=current.get('workspace',os.getenv('DOCK_REPO','')),
+            host=host,workspace=(state.get('candidate') or current).get('workspace',os.getenv('DOCK_REPO','')),
             version='MCP v1 · 宿主版本未驗',checked=state.get('checked',''),status=state['status'],
             revision=state['revision'],enabled=bool(current)))
     if obj.get('action')=='list':
@@ -106,6 +106,22 @@ def manage(db,obj):
     return dict(status=state['status'])
 
 
+def can_launch(db,job):
+    b=job['bridge']
+    route=job.get('build_route')
+    if (not sources._admin() or job['worker']!='opencode' or job.get('provider')!='magpie'
+            or b['budget']!=0 or not route or not route.endswith(':free')
+            or route!=os.getenv('DOCK_BRIDGE_FREE_MODEL')):
+        return False
+    try:
+        g=scope(db,b['plugin'])
+        return (g['session']==b['session']==read(db,b['plugin']).get('active',{}).get('session')
+                and g['base']==job['base'] and g['workspace']==job['repo']
+                and g['conversation']==job['conversation'] and g['host']==b['host'])
+    except (ValueError,KeyError,OSError):
+        return False
+
+
 def execute(db,key,g,name,args,insert):
     dock_bridge.validate(name,args)
     if name=='dock_capabilities':
@@ -116,6 +132,14 @@ def execute(db,key,g,name,args,insert):
     if name=='dock_submit_draft':
         if not sources._admin():
             raise PermissionError
+        prior=db.execute("""SELECT j.* FROM jobs j JOIN job_links l ON j.id=l.job
+                            WHERE l.operation=?""",(args['operation'],)).fetchone()
+        if prior:
+            frozen=json.loads(prior['payload'])
+            if (frozen.get('bridge')!=binding or frozen.get('goal')!=args['goal']
+                    or not dispatch.intact(db,prior['id'])):
+                return dict(status='CONFLICT')
+            return dict(id=prior['id'],state=prior['state'],operation=args['operation'])
         item=dict(repo=g['workspace'],base=g['base'],goal=args['goal'],worker='opencode',
                   mode='local patch only',revision=1,conversation=cid,operation=args['operation'],
                   provider=os.getenv('DOCK_PROVIDER','magpie'),build_route=sources.roles(db)['build'],
@@ -139,7 +163,8 @@ def execute(db,key,g,name,args,insert):
     def view(row):
         if json.loads(row['payload'])['bridge']!=binding or not dispatch.intact(db,row['id']):
             raise PermissionError
-        phase=db.execute('SELECT phase FROM gates WHERE job=?',(row['id'],)).fetchone()
+        phase=db.execute("""SELECT CASE WHEN phase IN ('APPROVED','WAITING') AND expires<=?
+                           THEN 'EXPIRED' ELSE phase END FROM gates WHERE job=?""",(time.time(),row['id'])).fetchone()
         return dict(asdict(dispatch.ReceiptView.project(row,phase and phase[0])),operation=row['operation'])
     if 'id' in args:
         return view(rows[0]) if rows else dict(status='NOT_FOUND')

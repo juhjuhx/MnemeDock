@@ -75,3 +75,5 @@ jobs:
             alma) node --check main.js ;;
             magpie) python3 -m json.tool .mcp.json ;;
           esac
+      - name: Check upstream loader or Library (isolated runner)
+        run: bash tools/hosts/check.sh

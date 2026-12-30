@@ -269,6 +269,11 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
         raise ValueError('Use the dedicated host-only diagnostic')
     if snapshot(job) != key:
         raise ValueError('Job changed')
+    if 'bridge' in job:
+        import dock_registry
+        with ledger() as db:
+            if not direct or armed or not dock_registry.can_launch(db,job):
+                raise ValueError('Plugin draft requires direct host approval and an authorized free route')
     if job['worker'] != (os.getenv('DOCK_AGENT','opencode') if direct else 'opencode'):
         raise ValueError('Worker changed. Prepare a fresh draft.')
     model=routes()['build'] if direct else None
@@ -290,6 +295,8 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
 
     def unchanged():
         with ledger() as db:
+            if 'bridge' in job and not dock_registry.can_launch(db,job):
+                return False
             if not operator_probe.enabled(db,job['worker'] if direct else 'orca'):
                 return False
             if direct and not operator_sources.usable(db,model):
@@ -322,13 +329,13 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
     elif (queued and row[1]!='REQUESTED') or not reserve(key,direct,row[1]):
         raise ValueError('Already attempted. Inspect Orca before doing anything else.')
     if direct:
-        prompt=studio.skill_context(job['goal'])+'\nOnly produce a local patch. No push, merge, release or deployment. '+row[0]
+        prompt=('' if 'bridge' in job else studio.skill_context(job['goal']))+'\nOnly produce a local patch. No push, merge, release or deployment. '+row[0]
         env={k:v for k,v in os.environ.items() if k in
              ('HOME','USER','PATH','LANG','TERM','TMPDIR','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_STATE_HOME')}
         if job['worker']=='opencode':
             import sys
             config=dict(compaction=dict(auto=True))
-            if os.getenv('DOCK_MCP')=='yes':
+            if 'bridge' not in job and os.getenv('DOCK_MCP')=='yes':
                 config['mcp']={'dock':dict(type='local',command=[sys.executable,str(Path(__file__).resolve().with_name('dock_mcp.py'))],
                         environment={'DOCK_MCP':'yes','DOCK_MCP_SEARCH':os.getenv('DOCK_MCP_SEARCH','no')},enabled=True)}
             env['OPENCODE_CONFIG_CONTENT']=pack(config)
@@ -815,7 +822,8 @@ class UI(BaseHTTPRequestHandler):
             if op=='plugins' and obj.get('host'):
                 import dock_registry
                 with ledger() as db:
-                    return self.send(pack(dock_registry.manage(db,obj)))
+                    result=dock_registry.manage(db,obj)
+                return self.send(pack(result))
             if op in ('sources','executors','edit_thread','context_preview','profile_memory'):
                 if not obj.get('host'):
                     return self.send_error(403)

@@ -252,7 +252,7 @@ def control(state):
                         status = 'busy'
                 if server:
                     status = 'lan:'+state.pin[:16] if link else 'legacy'
-            if last!=status or invite:
+            if last!=status or invite or cmd==b'status\n':
                 print(status,flush=True)
                 last=status
             if invite and link and server:

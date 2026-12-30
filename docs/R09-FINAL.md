@@ -11,11 +11,20 @@
 |代號|入口|驗收邊界|
 |---|---|---|
 |mira|runmira/mira 0.6.2 的 mira mcp add mnemedock -- python3 -I 絕對路徑/dock_bridge.py，mira mcp get mnemedock，mira mcp remove mnemedock|實際發現五工具，未經模型呼叫。openmir-io/mira 是另一專案，未驗|
-|paseo|0.23.2 plugin SDK 的 MnemeDock 畫面|型別檢查，未證明 daemon 載入。原 ACP 0.23.0 限制不變|
-|orca|1.4.276 起的 declarative MCP，設定中啟用 From plugins|官方 v2 schema，未驗桌面載入|
-|alma|manifest.json 與命令說明，另匯入 MCP|未驗真載入|
-|magpie|Library MCP 手動加入該命令|未驗 Library 載入，沒有註冊成 agent|
+|paseo|0.23.2 plugin SDK 的 MnemeDock 畫面|SDK 型別檢查、真實隔離 daemon 安裝、running、移除及停止。未驗畫面 RPC。原 ACP 0.23.0 限制不變|
+|orca|1.4.276 起的 declarative MCP，設定中啟用 From plugins|官方 v2 schema、parsePluginManifest、pluginMcpServerTool 實測發現五工具，未驗桌面載入|
+|alma|manifest.json 與命令說明，另匯入 MCP|Alma 95894901 的 PluginManager 實測啟用、呼叫及卸載，Electron UI 和網路為替身|
+|magpie|Library MCP 手動加入該命令|0.1.8056 真 CLI 在隔離 HOME 完成新增、檢查與移除，未驗路由調用，沒有註冊成 agent|
 
 每包 pin.json 記錄參考源碼，並非已安裝版本。Mira CLI 的 v0.6.2 對應 cbffb7bf7cd666f9bd9b54b6d7c0271613113e53。插件需 Python 3.11 以上，宿主授權另計。手機只可提交待批准草稿，Mac「設定 → 已配對裝置」可查看唯一手機、重新連線或撤銷。
 
 重現測試用 `python3 -m unittest test_dock_schema test_dock_registry test_phone`，另安裝 Playwright Chromium 後執行 `python3 tools/check_plugins.py screenshots`。計數測試使用合成執行器。沒有五個宿主的實際載入與呼叫證據前維持封版暫停。
+
+
+## 主機執行限制
+
+插件沒有批准權。草稿凍結主機、工作區、revision、模型、provider、角色與 operation。僅允許主機人工確認的 direct OpenCode，且需另設 DOCK_BRIDGE_FREE_MODEL 完全符合已核准的 :free 建置路由。免費標籤不是帳務保證，請先核實實際帳戶方案。未設定即禁止執行。撤銷只阻止後續連線及尚未啟動的工作，不取消已啟動的程序。狀態 TURN_ENDED 表示執行者退出，不代表成果已獲驗收。
+
+## English
+
+This is an unreleased candidate. Use an isolated POSIX account and a disposable Hub. Extract one verified archive per folder and run python3 -I install.py. Bind one registered repository and conversation using the host command above. Test and apply the grant in Connections. Revoke before removing the MCP entry and directory. Never copy a grant into a plugin package. A successful SDK or headless loader test does not certify a desktop client or authorize a release.

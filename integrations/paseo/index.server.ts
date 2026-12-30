@@ -1,6 +1,6 @@
 import type { PluginServerContext } from '@getpaseo/plugin/server'
 import { spawnSync } from 'node:child_process'
-import { dock } from './shared'
+import { dock } from './shared/dock'
 export default function contribute(server: PluginServerContext) {
   server.handle(dock,async ({name,...args})=>{
     const input=JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})+'\n'

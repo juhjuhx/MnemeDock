@@ -1,7 +1,7 @@
 import { useRpc, type PluginClientContext } from '@getpaseo/plugin/client'
 import { useState } from 'react'
 import { View, Button, Text, TextInput } from 'react-native'
-import { dock } from './shared'
+import { dock } from './shared/dock'
 function Panel(){
   const rpc=useRpc(dock)
   const [goal,edit]=useState(''),[id,select]=useState(''),[result,show]=useState('')

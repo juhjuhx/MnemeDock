@@ -63,6 +63,40 @@ class PluginTest(unittest.TestCase):
         with patch.dict(os.environ,DOCK_READ_ONLY='yes'):
             self.assertEqual(self.change('orca','probe'),'READ_ONLY')
 
+    def test_host_executor(self):
+        self.path=self.root/'orca'
+        build(self.root)
+        with zipfile.ZipFile(self.root/'orca.zip') as z:
+            z.extractall(self.path)
+        self.change('orca','probe')
+        self.change('orca','apply')
+        route='fixture:free'
+        op='9'*32
+        with patch.dict(os.environ,MAGPIE_BUILD_MODEL=route,DOCK_PROVIDER='magpie',DOCK_AGENT='opencode'):
+            job=self.call('submit_draft',goal='offline',operation=op)['id']
+            with patch.dict(os.environ,MAGPIE_BUILD_MODEL='different'):
+                self.assertEqual(self.call('submit_draft',goal='offline',operation=op)['id'],job)
+            with self.assertRaises(ValueError):
+                hub.launch(job)
+            with patch.dict(os.environ,DOCK_BRIDGE_FREE_MODEL=''):
+                with self.assertRaises(ValueError):
+                    hub.launch(job,direct=True)
+            counter=self.root/'count'
+            worker=self.root/'opencode'
+            worker.write_text('#!/bin/sh\necho 1 >> "$HOME/count"\n')
+            worker.chmod(0o700)
+            with patch.dict(os.environ,DOCK_BRIDGE_FREE_MODEL=route,PATH=str(self.root),HOME=str(self.root)), \
+                    patch.object(hub,'workspace',return_value='dock/test'),patch.object(hub,'run',return_value=''), \
+                    patch('builtins.input',side_effect=['',job,job]),patch('builtins.print'):
+                hub.launch(job,direct=True)
+                self.assertFalse(counter.exists())
+                hub.launch(job,direct=True)
+                with self.assertRaises(ValueError):
+                    hub.launch(job,direct=True)
+            for _ in range(2):
+                self.assertEqual(self.call('get_receipt',id=job)['phase'],'TURN_ENDED')
+            self.assertEqual(counter.read_text(),'1\n')
+
     def test_archive(self):
         archives=Path(os.environ.get("TEST_ARCHIVES",self.root))
         if archives==self.root:
@@ -100,6 +134,8 @@ class PluginTest(unittest.TestCase):
             self.assertEqual(calls,[])
             with hub.ledger() as db:
                 dispatch.decide(db,job,ticket,code)
+            with patch('dock_registry.time.time',return_value=9999999999):
+                self.assertEqual(self.call('get_receipt',id=job)['phase'],'EXPIRED')
             run()
             self.assertEqual(self.call('get_receipt',id=job)['phase'],'UNKNOWN_EXTERNAL_STATE')
             with hub.ledger() as db:
