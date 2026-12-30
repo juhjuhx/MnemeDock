@@ -257,10 +257,13 @@ def http(handler,authority,ledger,insert):
                     not hmac.compare_digest(headers.get('X-Dock',''),wire.sign(g['key'],b'client',raw))):
                 raise PermissionError
             if payload is None:
-                handler.challenge=(key,nonce)
-                result=dict(ready=True)
+                challenge=secrets.token_hex(24)
+                handler.challenge=(key,g['session'],challenge)
+                result=dict(ready=True,challenge=challenge)
             else:
-                if getattr(handler,'challenge',None)!=(key,nonce):
+                expected=getattr(handler,'challenge',None)
+                handler.challenge=None
+                if expected!=(key,g['session'],nonce):
                     raise PermissionError
                 name,args=payload
                 result=execute(db,key,g,name,args,insert)

@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import stat
 
@@ -50,6 +51,12 @@ def call(name,args):
                 raise PermissionError
             if not payload and (not conn.sock or res.will_close):
                 raise PermissionError
+            if payload is None:
+                hello=json.loads(data)
+                challenge=hello.get('challenge') if isinstance(hello,dict) else None
+                if not isinstance(challenge,str) or not re.fullmatch('[0-9a-f]{48}',challenge):
+                    raise PermissionError
+                nonce=challenge
         return json.loads(data)
     finally:
         conn.close()

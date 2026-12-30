@@ -108,6 +108,31 @@ class PluginTest(unittest.TestCase):
         with patch.dict(os.environ,DOCK_READ_ONLY='yes'):
             self.assertEqual(self.change('orca','probe'),'READ_ONLY')
 
+    def test_connection_scoped_challenge(self):
+        import http.client
+        self.change('orca','probe')
+        self.change('orca','apply')
+        key=registry.wire.grant('orca')['key']
+        def request(conn,nonce,payload=None):
+            raw=json.dumps(['orca',nonce,payload]).encode()
+            conn.request('POST','/bridge/v1',raw,{'X-Dock':registry.wire.sign(key,b'client',raw)})
+            response=conn.getresponse()
+            data=response.read()
+            if response.status==200:
+                self.assertEqual(response.getheader('X-Dock'),registry.wire.sign(key,nonce.encode(),data))
+                return json.loads(data)
+            return response.status
+        challenges=[]
+        for i in range(2):
+            conn=http.client.HTTPConnection(self.server.authority,timeout=4)
+            self.addCleanup(conn.close)
+            challenge=request(conn,'a'*48)['challenge']
+            self.assertRegex(challenge,'^[0-9a-f]{48}$')
+            self.assertNotIn(challenge,challenges)
+            challenges.append(challenge)
+            reply=request(conn,challenges[0],['dock_capabilities',{}])
+            self.assertEqual(reply if i else reply['version'],403 if i else 1)
+
     def test_host_executor(self):
         self.path=self.root/'orca'
         build(self.root)
