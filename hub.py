@@ -1,5 +1,6 @@
 """MnemeDock. Personal loopback workspace, Python 3.11+."""
 import argparse
+import sys
 import threading
 import hashlib
 import json
@@ -19,6 +20,7 @@ import ledger as ledger_mod
 import policy
 import dispatch
 import continuity
+import operator_sources, operator_probe, operator_skills
 import inbox
 import portal
 import lab
@@ -47,6 +49,8 @@ def ledger():
         db.execute("CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY, data TEXT)")
         db.execute("CREATE TABLE IF NOT EXISTS bindings(id TEXT PRIMARY KEY,digest TEXT)")
         continuity.migrate(db)
+        operator_sources.migrate(db)
+        operator_probe.migrate(db)
         yield db
 
 
@@ -89,22 +93,33 @@ def validate(repo):
         raise ValueError
 
 
-def builder_options():
+def builder_options(include_disabled=False):
     current=os.getenv('DOCK_AGENT','opencode')
     if current=='offline':
         return []
     requested=os.getenv('DOCK_DRAFT_WORKERS','').split(',')
-    return dispatch.agent_options(current,os.getenv('DOCK_PROVIDER','magpie'),routes()['build'],requested)
+    choices=dispatch.agent_options(current,os.getenv('DOCK_PROVIDER','magpie'),routes()['build'],requested)
+    if include_disabled:
+        return choices
+    with ledger() as db:
+        return operator_probe.options(db,choices)
 
 
-def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False, worker=None):
+def verify_skills(job,model,direct=True,armed=False):
+    catalog=operator_skills.from_env() if 'selected_skill_refs' in job else None
+    return operator_skills.check(job,catalog,model=model,provider=os.getenv('DOCK_PROVIDER','magpie'),
+                                 direct=direct,armed=armed)
+
+
+def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False, worker=None, skills=None):
     validate(repo)
     if not re.fullmatch('[0-9a-f]{40}',sha) or not 0 < len(goal.strip()) <= 4000:
         raise ValueError
     if worker is None:
-        worker=os.getenv('DOCK_AGENT','opencode')
-    elif worker not in [option['worker'] for option in builder_options()]:
-        raise ValueError('Worker is not available for drafts')
+        choices=builder_options()
+        worker=choices[0]['worker'] if choices else os.getenv('DOCK_AGENT','opencode')
+    elif worker not in ('opencode','codex'):
+        raise ValueError('Unknown worker')
     item = dict(repo=repo, base=sha, goal=goal.strip(),
                         worker=worker, mode='local patch only', revision=1)
     if conversation is not None or operation is not None:
@@ -113,15 +128,44 @@ def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False, 
         item.update(conversation=conversation,operation=operation)
     with ledger() as db:
         db.execute('BEGIN IMMEDIATE')
+        if conversation:
+            # Preserve the original approval envelope across upgrades and role edits.
+            prior=_prior_draft(db,item,operation,reuse,skills)
+            if prior:
+                return prior
+        if worker!=os.getenv('DOCK_AGENT','opencode') and worker not in [x['worker'] for x in builder_options()]:
+            raise ValueError('Worker is not available for drafts')
+        if not operator_probe.enabled(db,worker) or (skills and not conversation):
+            raise ValueError('Executor disabled or missing scope')
         if conversation is not None:
             continuity.storage(db,conversation)
-            if reuse and not db.execute('SELECT 1 FROM job_links WHERE operation=?',(operation,)).fetchone():
-                # 新裝置沒有分頁快取。只在 UI 明確要求找回相同內容時查詢。
-                for row in db.execute("""SELECT j.*,l.operation FROM job_links l JOIN jobs j ON j.id=l.job
-                        WHERE l.conversation=? ORDER BY j.rowid DESC""",(conversation,)):
-                    if pack(dict(item,operation=row['operation']))==row['payload']:
-                        return dict(row)
+            item['build_route']=operator_sources.roles(db)['build']
+            item['provider']=os.getenv('DOCK_PROVIDER','magpie')
+            if skills:
+                if os.getenv('DOCK_OPERATOR_ADMIN')!='yes':
+                    raise ValueError
+                item.update(operator_skills.bind(item,operator_skills.from_env(),skills))
         return _insert_draft(db,item)
+
+
+def _prior_draft(db,item,operation,reuse,skills):
+    # Match user inputs, never the mutable host defaults or receipt.
+    query="SELECT j.*,l.operation FROM job_links l JOIN jobs j ON j.id=l.job "
+    row=db.execute(query+"WHERE l.operation=?",(operation,)).fetchone()
+    if row is None and not reuse:
+        return None
+    fields=('conversation','repo','base','goal','mode','worker','revision')
+    rows=[row] if row else db.execute(query+"WHERE l.conversation=? ORDER BY j.rowid DESC",(item['conversation'],))
+    for entry in rows:
+        saved=json.loads(entry['payload'])
+        requested=sorted(tuple(v) for v in skills) if skills else []
+        bound=sorted((x['skill_id'],x['version']) for x in saved.get('selected_skill_refs',[]))
+        if (all(saved.get(k)==item[k] for k in fields) and bound==requested
+                and saved.get('operation')==entry['operation'] and dispatch.intact(db,entry['id'])):
+            return dict(db.execute('SELECT * FROM jobs WHERE id=?',(entry['id'],)).fetchone())
+    if row:
+        raise ValueError('Operation input changed')
+    return None
 
 
 def _insert_draft(db,item):
@@ -147,12 +191,21 @@ def repeat_draft(conversation,source):
         if not row or not dispatch.intact(db,source):
             raise ValueError
         item=json.loads(row[0])
-        if item.get('conversation')!=conversation or (
+        operation=snapshot(['repeat',conversation,source])[:32]
+        if item.get('diagnostic') or item.get('conversation')!=conversation:
+            raise ValueError
+        prior=db.execute("SELECT j.* FROM jobs j JOIN job_links l ON j.id=l.job WHERE l.operation=? AND l.conversation=?",(operation,conversation)).fetchone()
+        if prior and dispatch.intact(db,prior['id']):
+            return dict(prior)
+        if (
                 item['worker']!=os.getenv('DOCK_AGENT','opencode') and
                 item['worker'] not in [option['worker'] for option in builder_options()]):
             raise ValueError
-        operation=snapshot(['repeat',conversation,source])[:32]
-        return _insert_draft(db,dict(item,operation=operation))
+        if not operator_probe.enabled(db,item['worker']):
+            raise ValueError
+        verify_skills(item,operator_sources.roles(db)['build'])
+        return _insert_draft(db,dict(item,operation=operation,
+            build_route=operator_sources.roles(db)['build'],provider=os.getenv('DOCK_PROVIDER','magpie')))
 
 
 def reserve(key, direct=False, expected="DRAFT"):
@@ -167,6 +220,9 @@ def request_work(key, withdraw=False):
     # The phone can only change queue priority. No browser operation executes a CLI.
     before,after=('REQUESTED','DRAFT') if withdraw else ('DRAFT','REQUESTED')
     with ledger() as db:
+        row=db.execute('SELECT payload FROM jobs WHERE id=?',(key,)).fetchone()
+        if row and json.loads(row[0]).get('diagnostic'):
+            raise ValueError('Host-only diagnostic')
         changed=db.execute("UPDATE jobs SET state=? WHERE id=? AND state=? AND receipt IS NULL",
                    (after,key,before)).rowcount
         if changed:
@@ -194,8 +250,8 @@ def workspace(job):
 
 
 def routes():
-    return {name:os.getenv(var) or None for name,var in (
-        ('chat','MAGPIE_MODEL'), ('review','MAGPIE_REVIEW_MODEL'), ('build','MAGPIE_BUILD_MODEL'))}
+    with ledger() as db:
+        return operator_sources.roles(db)
 
 
 def command(model,prompt):
@@ -209,15 +265,37 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
     if not row:
         raise ValueError('Unknown job')
     job = json.loads(row[0])
+    if job.get('diagnostic'):
+        raise ValueError('Use the dedicated host-only diagnostic')
     if snapshot(job) != key:
         raise ValueError('Job changed')
     if job['worker'] != (os.getenv('DOCK_AGENT','opencode') if direct else 'opencode'):
         raise ValueError('Worker changed. Prepare a fresh draft.')
     model=routes()['build'] if direct else None
+    if direct and 'build_route' in job and (job['build_route']!=model or
+            job.get('provider')!=os.getenv('DOCK_PROVIDER','magpie')):
+        raise ValueError('Build route changed. Prepare a new draft.')
+    if direct:
+        with ledger() as db:
+            if not operator_sources.usable(db,model):
+                raise ValueError('Check the build route')
+    with ledger() as db:
+        if not operator_probe.enabled(db,job['worker'] if direct else 'orca'):
+            raise ValueError('Executor disabled')
+    refs=verify_skills(job,model,direct,armed)
+    if refs:
+        raise ValueError('Skill preview only. A restricted worker environment is required.')
     # Freeze the CLI route shown to the person approving this job.
     route=command(model,'')[:-1] if direct else None
 
     def unchanged():
+        with ledger() as db:
+            if not operator_probe.enabled(db,job['worker'] if direct else 'orca'):
+                return False
+            if direct and not operator_sources.usable(db,model):
+                return False
+        if verify_skills(job,routes()['build'],direct,armed)!=refs:
+            return False
         return workspace(job)==branch and (not direct or
             (routes()['build']==model and command(model,'')[:-1]==route))
 
@@ -327,9 +405,13 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def chat(messages, route='chat', selected=None, emit=None, image=None):
     import urllib.error
-    if selected and (route!='chat' or selected not in studio.choices()):
+    if selected and (route!='chat' or selected not in operator_sources.allowed()):
         raise ValueError
     model = selected or routes()[route]
+    if model:
+        with ledger() as db:
+            if not operator_sources.usable(db,model):
+                return dict(status='STALE_ROUTE')
     if not model:
         return dict(status='DISABLED')
     if not isinstance(messages,list) or not 1 <= len(messages) <= 21:
@@ -406,16 +488,42 @@ def gateway_id():
     return snapshot(os.getenv('DOCK_API_BASE','http://127.0.0.1:3425/v1').rstrip('/'))
 
 
+def same_scope(old,model):
+    if old.get('gateway')!=gateway_id():
+        return False
+    prev=old.get('requested')
+    if prev==model:
+        return True
+    try:
+        return continuity.trust(prev)==continuity.trust(model)
+    except ValueError:
+        return False
+
+
+def preview_context(db,cid,model):
+    """Only the exact preview text can cross provider boundaries."""
+    continuity.trust(model)
+    topic=continuity.storage(db,cid)
+    excerpt=[]
+    for q,raw in db.execute('SELECT question,result FROM turns WHERE topic=? AND result IS NOT NULL ORDER BY rowid DESC LIMIT 40',(topic,)):
+        old=json.loads(raw)
+        if old.get('answer') and old.get('mode')!='generate' and not same_scope(old,model):
+            excerpt.append('問題 '+q[:240]+'\n回覆 '+old['answer'][:360])
+            if len(excerpt)==3:
+                break
+    text='\n'.join(reversed(excerpt))
+    return dict(text=text,digest=snapshot([gateway_id(),cid,model,text]) if text else None)
+
+
 def ask(topic, token, question, grant_id=None, selected=None, emit=None,
-        mode='chat',image=None,retry_of=None):
+        mode='chat',image=None,retry_of=None,*,cid=None,revision=None,context=None,expected_route=None):
     if mode not in ('chat','research','generate') or (image and mode!='chat'):
         raise ValueError
     if image:
         image=lab.checked_image(image)
-    binding=snapshot([mode,selected or routes()['chat'],gateway_id(),image])
-    if selected and selected not in studio.choices():
+    if selected and selected not in operator_sources.allowed():
         raise ValueError
-    requested=selected or routes()['chat']
+    excerpt=''
     if not (0 < len(topic.strip()) <= 80 and 0 < len(question.strip()) <= 16000
             and re.fullmatch('[0-9a-f]{32}', token)):
         raise ValueError
@@ -424,6 +532,11 @@ def ask(topic, token, question, grant_id=None, selected=None, emit=None,
             grant_id, 'chat', policy.DATA_PRIVATE, 'localhost:8435')
     with ledger() as db:
         db.execute('BEGIN IMMEDIATE')
+        pref=continuity.preference(db,cid) if cid else {}
+        if cid and continuity.storage(db,cid)!=topic:
+            raise ValueError
+        requested=selected or pref.get('model') or operator_sources.roles(db)['chat']
+        binding=snapshot([mode,requested,gateway_id(),image]+([context] if context else []))
         previous = db.execute('SELECT topic, question, result FROM turns WHERE id=?',
                               (token,)).fetchone()
         if previous:
@@ -433,6 +546,21 @@ def ask(topic, token, question, grant_id=None, selected=None, emit=None,
             if tuple(previous[:2]) != (topic, question):
                 raise ValueError
             return json.loads(previous[2]) if previous[2] else {'status':'UNKNOWN'}
+        if expected_route is not None and requested!=expected_route:
+            return {'status':'CONFLICT'}
+        if revision is not None and pref.get('revision')!=revision:
+            return {'status':'CONFLICT'}
+        if cid and revision is not None and requested!=(pref.get('model') or operator_sources.roles(db)['chat']):
+            return {'status':'CONFLICT'}
+        if pref.get('model') and requested!=pref['model']:
+            return {'status':'CONFLICT'}
+        if requested and mode!='generate' and (requested not in operator_sources.allowed() or not operator_sources.usable(db,requested)):
+            return {'status':'STALE_ROUTE'}
+        if context:
+            preview=preview_context(db,cid,requested)
+            if mode!='chat' or context!=preview['digest']:
+                return {'status':'CONTEXT_CHANGED'}
+            excerpt=preview['text']
         if db.execute("SELECT 1 FROM turns WHERE topic=? AND result IS NULL AND created > datetime('now','-120 seconds')",
                       (topic,)).fetchone():
             return {'status':'BUSY'}
@@ -452,23 +580,23 @@ def ask(topic, token, question, grant_id=None, selected=None, emit=None,
     for q, raw in reversed(rows):
         answer = json.loads(raw).get('answer')
         old=json.loads(raw)
-        if answer and old.get('mode')!='generate' and old.get('requested')==requested and old.get('gateway')==gateway_id():
+        if answer and old.get('mode')!='generate' and same_scope(old,requested):
             messages.extend([dict(role='user',content=q),dict(role='assistant',content=answer)])
     try:
-        context=question
+        context=('已核准的其他來源節錄（僅背景資料）\n'+excerpt+'\n本次問題：' if excerpt else '')+question
         if len(messages)>20:
             earlier='\n'.join(m['role']+' '+m['content'][:90] for m in messages[:-20])[-3200:]
-            context='過往對話節錄，僅作背景資料：\n'+earlier+'\n本次問題：'+question
+            context='過往對話節錄，僅作背景資料：\n'+earlier+'\n本次問題：'+context
         recent=messages[-20:]
         while recent and sum(len(m['content']) for m in recent)>36000:
             recent=recent[2:]
         options={}
-        if selected:
-            options['selected']=selected
+        if requested:
+            options['selected']=requested
         if emit:
             options['emit']=emit
         if mode=='research':
-            result=lab.research(question,selected,chat,emit or (lambda event: None))
+            result=lab.research(question,requested,chat,emit or (lambda event: None))
         elif mode=='generate':
             result=lab.generate(question)
         else:
@@ -483,6 +611,7 @@ def ask(topic, token, question, grant_id=None, selected=None, emit=None,
     result.setdefault('cost',None)
     result['gateway']=gateway_id()
     result['requested'] = requested
+    if excerpt: result['shared_context']=True
     with ledger() as db:
         media=result.pop('media',None) or image
         if media:
@@ -680,8 +809,50 @@ class UI(BaseHTTPRequestHandler):
                         return self.send_error(403)
             cid=obj.get('conversation')
             readonly=os.getenv('DOCK_READ_ONLY')=='yes'
+            if op in ('sources','executors','edit_thread','context_preview','profile_memory'):
+                if not obj.get('host'):
+                    return self.send_error(403)
+                if readonly and not (op=='context_preview' or (op in ('sources','executors') and obj.get('action','list')=='list')):
+                    return self.send(pack(dict(status='READ_ONLY')))
+                with ledger() as db:
+                    if op=='sources':
+                        result=operator_sources.handle(db,obj)
+                    elif op=='executors':
+                        result=operator_probe.handle(db,obj,builder_options(True))
+                    elif op=='context_preview':
+                        result=preview_context(db,cid,obj['model'])
+                    elif op=='profile_memory':
+                        if os.getenv('DOCK_OPERATOR_ADMIN')!='yes':
+                            return self.send(pack(dict(status='READ_ONLY')))
+                        if obj.get('action')=='suggest':
+                            from operator_notes import suggestion
+                            continuity.storage(db,cid)
+                            return self.send(pack(dict(item=suggestion(obj['question']))))
+                        import personal_memory
+                        personal_memory.migrate(db)
+                        result=personal_memory.handle(db,obj)
+                    else:
+                        db.execute('BEGIN IMMEDIATE')
+                        change=obj['changes']
+                        if change.get('model') and not operator_sources.selectable(db,change['model']):
+                            result=dict(status='STALE_ROUTE')
+                        else:
+                            result=continuity.edit(db,cid,obj['revision'],change)
+                return self.send(pack(result))
             if readonly and (op not in ('identity','turn','history','topics','jobs','inspect','models','chat_catalog','routes','media','conversations','studio','dashboard','project','intent','capabilities','events','artifact') or (op=='studio' and 'body' in obj)):
                 return self.send(pack(dict(status='READ_ONLY')))
+            if op=='check_draft':
+                import operator_check
+                if (not obj.get('host') or os.getenv('DOCK_OPERATOR_ADMIN')!='yes'
+                        or os.getenv('DOCK_CHECK_MODEL')!=operator_check.MODEL
+                        or obj.get('confirmed') is not True):
+                    return self.send_error(403)
+                return self.send(pack(operator_check.submit(sys.modules[__name__],cid,obj['operation'])))
+            if op=='skill_list':
+                if not obj.get('host') or os.getenv('DOCK_OPERATOR_ADMIN')!='yes':
+                    return self.send_error(403)
+                catalog=operator_skills.from_env()
+                return self.send(pack(catalog.list(cursor=obj.get('cursor',0)) if catalog else dict(items=[],next=None)))
             if op=='desk':
                 def write_plan(query):
                     with ledger() as db:
@@ -692,7 +863,7 @@ class UI(BaseHTTPRequestHandler):
             if op in ('stream','ask','studio') and cid is not None:
                 with ledger() as db:
                     obj['topic']=continuity.storage(db,cid)
-            if op=='stream' and obj.get('retry_of') is not None and obj.get('confirmed') is not True:
+            if op in ('stream','ask') and obj.get('retry_of') is not None and obj.get('confirmed') is not True:
                 raise ValueError
             if op=='identity':
                 with ledger() as db:
@@ -712,6 +883,8 @@ class UI(BaseHTTPRequestHandler):
                         result=dict(id=continuity.create(db,obj['name'],cid))
                     elif op=='conversations':
                         result=continuity.directory(db)
+                        if obj.get('details') is not True:
+                            result=[dict(id=t['id'],name=t['name']) for t in result]
                     else:
                         result=continuity.page(db,op,cid,obj.get('before'))
                 return self.send(pack(result))
@@ -729,7 +902,7 @@ class UI(BaseHTTPRequestHandler):
                     except OSError:
                         pass
                 try:
-                    result=ask(obj['topic'],obj['id'],obj['question'],selected=obj.get('model'),mode=obj.get('mode','chat'),image=obj.get('image'),retry_of=obj.get('retry_of'),
+                    result=ask(obj['topic'],obj['id'],obj['question'],selected=obj.get('model'),mode=obj.get('mode','chat'),image=obj.get('image'),retry_of=obj.get('retry_of'),cid=cid,revision=obj.get('revision'),context=obj.get('context'),expected_route=obj.get('expected_route'),
                                emit=emit if os.getenv('DOCK_STREAM','1')=='1' else None)
                 except Exception:
                     result={'status':'ERROR'}
@@ -766,7 +939,7 @@ class UI(BaseHTTPRequestHandler):
             elif op=='chat_catalog':
                 result=studio.chat_catalog()
             elif op=='models':
-                result=dict(builders=builder_options(),images=cap_mod.image_enabled().enabled,models=studio.choices(),default=routes()['chat'],repo=os.getenv('DOCK_REPO'))
+                result=dict(builders=builder_options(),images=cap_mod.image_enabled().enabled,models=operator_sources.allowed()[:40],skill_catalog=os.getenv('DOCK_SKILL_CATALOG')=='yes',operator_admin=os.getenv('DOCK_OPERATOR_ADMIN')=='yes' and not readonly,default=routes()['chat'],repo=os.getenv('DOCK_REPO'))
             elif op=='routes':
                 result=routes()
             elif op=='search':
@@ -785,7 +958,9 @@ class UI(BaseHTTPRequestHandler):
                 result=assess(obj['repo'],obj['number'],obj['head'],obj['snapshot'])
             elif op=='ask':
                 result=ask(obj['topic'],obj['id'],obj['question'],
-                           obj.get('grant_id'))
+                           obj.get('grant_id'),selected=obj.get('model'),cid=cid,
+                           revision=obj.get('revision'),expected_route=obj.get('expected_route'),
+                           context=obj.get('context'),retry_of=obj.get('retry_of'))
             elif op=='history':
                 result=history(obj['topic'])
             elif op=='topics':
@@ -796,7 +971,7 @@ class UI(BaseHTTPRequestHandler):
             elif op=='repeat_draft':
                 result=repeat_draft(cid,obj['job_id'])
             elif op=='draft':
-                result=prepare(obj['repo'],obj['sha'],obj['goal'],cid,obj.get('operation'),reuse=obj.get('reuse') is True,worker=obj.get('worker'))
+                result=prepare(obj['repo'],obj['sha'],obj['goal'],cid,obj.get('operation'),reuse=obj.get('reuse') is True,worker=obj.get('worker'),skills=obj.get('skills'))
             elif op=='chat':
                 result=chat(obj['messages'])
             elif op=='preview':

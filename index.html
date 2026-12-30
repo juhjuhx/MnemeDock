@@ -88,16 +88,141 @@ main{background:white}aside{background:var(--paper)}#rail{padding:22px 18px;back
 #builderCost{display:block;margin-top:4px;line-height:1.45}
 #out .joblink{white-space:normal;text-align:left}
 @media(max-width:1050px){#rail button,#detail summary{min-height:44px}#rail #back{top:0;background:white}}
+:root{color-scheme:light;--dock-bg:#f6f5f0;--dock-panel:#ffffff;--dock-rail:#edf0eb;--dock-ink:#182823;--dock-muted:#4b6259;--dock-border:#d7ddd7;--dock-primary:#13574d;--dock-primary-ink:#fff;--dock-warn:#8a551a;--dock-error:#9e3930;--dock-focus:#286fcd;--dock-good:#185e46;--dock-shadow:0 10px 32px #18282315;--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s6:24px;--s8:32px;--r1:8px;--r2:12px;--r3:16px;--toolbar:56px;--rail:248px;--inspector:300px;--touch:44px;--transcript:800px;--fs-meta:13px;--fs-label:14px;--fs-body:16px;--fs-title:22px}
+body{color:var(--dock-ink);background:var(--dock-bg)}
+aside{background:var(--dock-rail);padding:16px 12px;gap:9px}
+aside>*{flex-shrink:0}
+#recent{min-height:130px;flex-shrink:1}
+#recent button[aria-current=true],#new{background:var(--dock-primary);color:white}
+#recent small{padding-top:8px}
+#threadTools,.shortcuts{display:flex;flex-wrap:wrap;gap:4px}
+#threadTools button,.shortcuts button{padding:6px 9px;flex:auto}
+#bar{min-height:56px;padding:6px 12px;background:white}
+#feed,main>section{width:min(800px,94%)}
+#menu,#dismiss{display:none}
+#bar>*{min-width:0}
+#bar #sessions{flex:1 1 210px}
+#sessions button,#archived{flex:none}
+#sessions #topic{flex:1;min-width:0}
+#bar button,#bar select{flex-shrink:0}
+#bar #model{flex-shrink:1}
+#bar #key{flex-shrink:1}
+#recent small{display:block}
+@media(min-width:1051px){body.folded{grid-template-columns:248px minmax(0,1fr)}body.folded #rail{display:none}}
+@media(max-width:1050px){#fold{display:none}}
+#bar #model{max-width:min(28vw,180px)}
+#key{width:112px}
+#bar button{padding-inline:8px}
+#bar #key:not(:placeholder-shown){width:64px}
+#rail{background:#fff}
+#profileDialog{width:min(680px,96vw);max-height:90dvh;border:1px solid var(--dock-border);border-radius:18px;color:inherit}
+#profileDialog article{background:var(--dock-rail);padding:12px;margin:10px 0;overflow-wrap:anywhere}
+#profileDialog p{white-space:pre-wrap}
+#profileDialog button{margin:3px}
+#profileDialog::backdrop{background:#10231f66}
+#profileDialog header{position:sticky;top:0;background:white;justify-content:space-between}
+:focus-visible{outline:2px solid var(--dock-focus);outline-offset:2px}
+@media(min-width:1051px){body{grid-template-columns:248px minmax(0,1fr) 300px}}
+@media(max-width:760px){
+ body{display:flex;height:100dvh;flex-direction:column;overflow:hidden}
+ main{flex:1;overflow:auto}
+ body:not(.drawer) aside{display:none}
+ body.drawer aside{display:flex;position:fixed;inset:0 auto 0 0;width:min(360px,100vw);z-index:8;overflow:auto;box-shadow:0 0 0 100vw #10231f66}
+ aside #state,#repos,aside nav button:first-child,aside nav button:last-child,#menu,#dismiss{display:block}
+ aside nav{display:grid;grid-template-columns:1fr 1fr}
+ aside details:not([open]){position:static}
+ #recent{display:grid;grid-auto-flow:row;max-height:none;min-height:190px}
+ #recent button{max-width:100%}
+ #mobile{order:10;padding:3px 4px max(3px,env(safe-area-inset-bottom));gap:2px;background:white}
+ #mobile button,#bar button,#tools button,button,article button,select,input,#rail button,summary,form button{min-height:48px}
+ #bar{padding:3px 6px;gap:3px}
+ #bar #sessions{flex:1 1 calc(100% - 70px)}
+ #bar #model{flex:1 1 58px;max-width:100%}
+ #bar #key{width:85px}
+ #bar button{padding-inline:6px}
+ #scroll{min-height:120px}
+ #tools{flex-wrap:nowrap;overflow:auto}
+ #tools>*{flex-shrink:0}
+ #message{max-height:24dvh}
+ main>section{padding:4px 0}
+ #events{flex-shrink:0}
+ #profileDialog button{white-space:normal}
+}
+dialog.op-console {
+ --op-paper:#fff;--op-ink:#182823;--op-tint:#edf0eb;--op-line:#d7ddd7;
+ --op-primary:#13574d;--op-on:#fff;--op-muted:#4b6259;--op-error:#9e3930;--op-focus:#286fcd;
+ color-scheme:light;
+ width:min(680px,calc(100vw - 32px));max-width:none;
+ max-height:min(86dvh,840px);padding:0;margin:auto;
+ background:var(--op-paper);color:var(--op-ink);
+ border:1px solid var(--op-line);border-radius:16px;
+ font:16px/1.5 system-ui,-apple-system,sans-serif;
+ box-shadow:0 10px 32px #18282315;overflow:hidden;overflow-wrap:anywhere;
+}
+.op-console[open]{display:flex;flex-direction:column}
+.op-console::backdrop{background:#18282377}
+.op-console *{min-width:0;box-sizing:border-box}
+.op-console :is(p,h2){margin:0}
+.op-console h2{font-size:22px;letter-spacing:-.02em}
+.op-console :is(button,input,select,summary){
+ min-height:44px;max-width:100%;padding:8px 12px;white-space:normal;line-height:1.4;
+ border:1px solid var(--op-line);border-radius:8px;color:inherit;background:var(--op-paper);
+ font-size:14px;cursor:pointer;margin:0;
+}
+.op-console input{width:100%;font-size:16px;cursor:text}
+.op-console .op-filter select{max-width:min(180px,100%);flex:1 1 112px}
+.op-console .op-filter input{flex:2 1 184px}
+.op-console input::placeholder{color:var(--op-muted)}
+.op-console :is(button,summary):hover{background:var(--op-tint)}
+.op-console button:disabled{opacity:.55;cursor:not-allowed}
+.op-console :is(button,input,select,summary):focus-visible{outline:3px solid var(--op-focus);outline-offset:2px}
+.op-console button:is([aria-pressed=true],.op-primary){background:var(--op-primary);color:var(--op-on);border-color:var(--op-primary)}
+.op-console .op-top,.op-console .op-flex,.op-console .op-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.op-console .op-top{flex:none;justify-content:space-between;border-bottom:1px solid var(--op-line);padding:12px 20px}
+.op-console .op-flex>strong{flex:1}
+.op-console .op-body{overflow:auto;overscroll-behavior:contain;padding:16px 20px;scroll-padding:12px}
+.op-console .op-tools,.op-console .op-info,.op-console .op-entry{display:grid;gap:8px}
+.op-console .op-tools{gap:12px}
+.op-console .op-info{background:var(--op-tint);padding:12px;border-radius:12px;font-size:14px}
+.op-console .op-meta{color:var(--op-muted);font-size:13px}
+.op-console .op-group{flex:auto;padding:4px;border-radius:12px;background:var(--op-tint);gap:4px}
+.op-console .op-group button{flex:1;padding-inline:8px;border:0}
+.op-console .op-group button[aria-pressed=false]{background:transparent}
+.op-console .op-list{margin-top:12px}
+.op-console .op-entry{border-bottom:1px solid var(--op-line);padding:16px 0}
+.op-console .op-entry:last-child{border-bottom:none}
+.op-console .op-entry .op-flex>button[aria-pressed]{min-width:44px;font-size:19px}
+.op-console .op-entry .op-primary{justify-self:start}
+.op-console .op-note:not(:empty){margin-top:12px;font-size:14px}
+.op-console .op-error{color:var(--op-error);font-weight:600}
+.op-console details summary{align-content:center}
+.op-console details button{display:block;width:100%;text-align:left;margin:4px 0}
+@media(max-width:700px){
+ dialog.op-console{margin:auto 0 0;width:100%;max-height:94dvh;border-radius:16px 16px 0 0}
+ .op-console .op-top{padding:8px 16px}
+ .op-console .op-body{padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+ .op-console :is(button,input,select,summary){min-height:48px}
+ .op-console .op-entry .op-flex>button[aria-pressed]{min-width:48px}
+ .op-console .op-entry .op-primary{justify-self:stretch}
+}
+@media(prefers-color-scheme:dark){
+ dialog.op-console{color-scheme:dark;--op-paper:#212826;--op-ink:#eef3ee;--op-tint:#1b2220;
+  --op-line:#3e4b43;--op-muted:#b6c5bc;--op-primary:#80c8b4;--op-on:#142722;
+  --op-error:#f4a79b;--op-focus:#8cb8ff}
+}
+
 </style>
-<aside><header><img src="/dock.svg" alt=""><b>MnemeDock</b></header>
-<button id="new">＋ 新對話</button><nav></nav><small id="state" role="status">尚未連線</small><div id="repos"></div><small>最近對話</small><div id="recent"></div>
+<aside><header><img src="/dock.svg" alt=""><b>MnemeDock</b><button id="dismiss">返回</button></header>
+<button id="new">＋ 新對話</button><nav></nav><small id="state" role="status">尚未連線</small><div id="repos"></div><div class="shortcuts"><button id="connections">連線</button><button id="fold" aria-expanded="true">證據欄</button><button id="workers">執行器</button><button id="profile" hidden>個人記憶</button></div>
+<div class="row"><input id="findThread" type="search" aria-label="搜尋對話" placeholder="搜尋對話"><button id="archived">已封存</button></div>
+<div id="threadTools" hidden><button id="rename">改名</button><button id="pin">置頂</button><button id="archive">封存</button></div><div id="recent"></div>
 <details><summary>模型與連線</summary><button id="routes">查看主機設定</button><button id="checkModels">檢查聊天模型</button><pre id="models"></pre></details></aside>
 <main><div class="row" id="bar">
-<div id="sessions" class="row"><input id="topic" aria-label="對話名稱" list="topics" value="日常" maxlength="80"><datalist id="topics"></datalist><button id="resume">載入對話</button></div>
+<button id="menu" aria-label="打開對話清單">清單</button><div id="sessions" class="row"><input id="topic" aria-label="對話名稱" list="topics" value="日常" maxlength="80"><datalist id="topics"></datalist><button id="resume">載入對話</button></div>
 <select id="model" aria-label="聊天模型"><option value="">預設模型</option></select>
-<input id="key" type="password" placeholder="主機登入碼" aria-label="登入碼" autocomplete="off">
+<button id="pick">模型</button><input id="key" type="password" placeholder="主機登入碼" aria-label="登入碼" autocomplete="off">
 <button id="monitor" title="主機狀態與專案">主機</button><button id="lock">鎖定</button></div>
-<div id="mobile"><button id="talk" aria-label="聊天">對話</button><button id="queue">工單</button><button id="proofTab">證據</button></div>
+<div id="mobile"><button id="talk" aria-label="聊天">對話</button><button id="queue">工單</button><button id="proofTab">證據</button><button id="mobileLink">連線</button></div>
 <div id="scroll"><div id="feed"><p id="tip"></p>
 <div id="hero"><img src="/dock.svg" alt=""><h1>今天想做什麼？</h1>
 <button id="video">影片企劃</button><button id="compare">比較方案</button><button id="inspect">審查變更</button></div>
@@ -109,6 +234,7 @@ main{background:white}aside{background:var(--paper)}#rail{padding:22px 18px;back
 <input type="file" id="upload" hidden accept=".txt,.md,.csv,.json,.srt,image/jpeg,image/png"><button id="attach">附件</button><button id="remove" hidden></button><button id="search">查資料</button><button id="list">整理待辦</button><button id="edit">企劃本</button></div>
 <div id="builderRow" hidden>
 <label>請求執行器 <select id="builder" aria-label="請求執行器"><option value="">主機預設</option></select></label>
+<label id="skillChoice" hidden>文字技能（僅預覽，不能派工） <select id="skill" aria-label="文字技能"></select></label>
 <small id="builderCost" role="status">儲存草稿不執行，須由主機批准。</small>
 </div>
 <form><input id="repo" placeholder="owner/repo" aria-label="儲存庫"><input id="pr" type="number" min="1" placeholder="PR 編號" aria-label="PR">
@@ -150,7 +276,11 @@ function resetRail(){
  el('#scope').textContent='尚未選擇對話'
  el('#events summary').textContent='事件紀錄'
 }
-function choose(id){
+function choose(id,promote=false){
+ if(!promote){
+  transfer=null;if(cid)el('#skill').value=''
+  file.value='';file.onchange();showRoute(null)
+ }
  resetRail()
  selectedRepo=selectedBase=''
 
@@ -167,8 +297,8 @@ async function connect(){
  if(!fresh){
  cid=sessionStorage.getItem('dock:'+host)||''
  if(cid){
- const active=(await api('conversations')).find(n=>n.id===cid)
- if(active)topic.value=active.name
+ const active=(await api('conversations',{details:true})).find(n=>n.id===cid)
+ if(active){topic.value=active.name;restoreText()}
  else choose('')
  const id=sessionStorage.getItem('turn:'+host+cid)
  if(id&&cid){
@@ -182,7 +312,7 @@ async function connect(){
  el('#state').className='live'
  el('#repos').replaceChildren()
  for(const [name,repo] of Object.entries(identity.projects))
- node(el('#repos'),'button',name).onclick=()=>{if(select(0))perform(()=>showProject(repo))}
+ node(el('#repos'),'button',name).onclick=()=>{if(select(0)){drawer(false);perform(()=>showProject(repo))}}
  return identity
 }
 async function ensureConversation(){
@@ -191,7 +321,7 @@ async function ensureConversation(){
  const repo=selectedRepo,base=selectedBase
  const id=uuid(),r=await api('create',{conversation:id,name:topic.value.trim()})
  if(r.id!==id)throw Error()
- choose(id);selectedRepo=repo;selectedBase=base;fresh=false
+ choose(id,true);stash();selectedRepo=repo;selectedBase=base;fresh=false
  }
  return cid
 }
@@ -205,7 +335,8 @@ function node(parent,tag,text){
 }
 function clear(){el('#sources').replaceChildren();el('#models').textContent='';out.replaceChildren();note.textContent='';review=null;el('#assess').hidden=true}
 function select(i){
- if(busy)return false
+ if(busy&&!(streamGate&&i===0))return false
+ if(streamGate){streamGate();streamGate=null}
  if(!hideStudio())return false
  if(tab===0&&i!==0)lastScroll=el('#scroll').scrollTop
  tab=i;clear();btn.disabled=disconnected||readonly&&[0,3].includes(tab);el('#hero').hidden=i!==0;out.className=i===0?'chat':''
@@ -216,7 +347,7 @@ function select(i){
  q.hidden=i===2||i===4;q.value='';q.placeholder=tabs[i][4]||''
  el('nav').childNodes.forEach((b,j)=>b.className=j===i?'on':'');return true
 }
-tabs.forEach(([name],i)=>{let b=node(el('nav'),'button',name);b.onclick=()=>{if(i===0)return returnChat();select(i)}})
+tabs.forEach(([name],i)=>{let b=node(el('nav'),'button',name);b.onclick=()=>{drawer(false);if(i===0)return returnChat();select(i)}})
 function bottom(){el('#scroll').scrollTop=el('#scroll').scrollHeight}
 function showBuilders(options){
  const picker=el('#builder'),previous=picker.value
@@ -254,7 +385,20 @@ function checkModels(){
 el('#checkModels').onclick=checkModels
 async function models(){
  const data=await api('models'),m=el('#model'),old=m.value
- showBuilders(data.builders||[])
+ managed=!!data.operator_admin;showBuilders(data.builders||[])
+ const skill=el('#skill'),oldSkill=skill.value
+ el('#skillChoice').hidden=true
+ skill.replaceChildren(new Option('不使用',''))
+ if(managed&&data.skill_catalog){
+  let cursor=0
+  do{
+   const catalog=await api('skill_list',{cursor})
+   for(const x of catalog.items)node(skill,'option',x.display_name+' · '+x.version).value=JSON.stringify([x.skill_id,x.version])
+   cursor=catalog.next
+  }while(cursor!==null)
+  el('#skillChoice').hidden=false
+  if([...skill.options].some(x=>x.value===oldSkill))skill.value=oldSkill
+ }
  el('#gen').disabled=!data.images
  m.replaceChildren()
  node(m,'option',data.default||'未設定模型').value=''
@@ -270,7 +414,15 @@ async function models(){
 
 el('#key').onkeydown=e=>{if(e.key==='Enter')perform(resume)}
 el('#new').onclick=()=>{
- if(!select(0))return;choose('');fresh=true;topic.value='新對話 '+new Date().toLocaleString('zh-TW',{hour12:false});topic.focus();topic.select()
+ if(readonly||!select(0))return
+ drawer(false);choose('');fresh=true;drawThreads()
+ topic.value='新對話 '+new Date().toLocaleString('zh-TW',{hour12:false})
+ if(host)perform(async()=>{
+  await ensureConversation()
+  threads=await api('conversations',{details:true});inArchive=false;el('#findThread').value=''
+  drawThreads()
+ }).then(()=>{topic.focus();topic.select()})
+ else {topic.focus();topic.select()}
 }
 el('#compare').onclick=()=>{q.value='請比較以下方案，列出成本、限制、證據和建議。\n';q.focus()}
 el('#inspect').onclick=()=>select(2)
@@ -321,11 +473,12 @@ el('#export').onclick=()=>{
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([script.value],{type:'text/markdown;charset=utf-8'}))
  a.download='MnemeDock-plan.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-async function stream(args){
+async function stream(args,generation){
  const response=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op:'stream',host,...args})})
  if(!response.ok)throw Error()
- el('#hero').hidden=true
- const card=node(out,'article','');node(card,'p',args.question)
+ const visible=generation===actionNumber
+ if(visible)el('#hero').hidden=true
+ const card=node(visible?out:document.createDocumentFragment(),'article','');node(card,'p',args.question)
  const line=node(card,'p',''),reader=response.body.getReader(),decoder=new TextDecoder()
  let buffer='',result
  try{while(true){
@@ -335,21 +488,31 @@ async function stream(args){
  const parts=buffer.split('\n');buffer=parts.pop()
  for(const part of parts){
  const event=JSON.parse(part)
+ if(event.result)result=event.result
+ if(generation!==actionNumber)continue
  if(event.phase)note.textContent=event.phase
  if(event.delta){line.append(document.createTextNode(event.delta));bottom()}
- if(event.result)result=event.result
  }
  }
+ if(generation!==actionNumber)return result
  if(!result)throw Error()
  return result
  }finally{card.remove()}
 }
-q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&matchMedia('(pointer:fine)').matches){e.preventDefault();el('form').requestSubmit()}}
+q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey&&(e.ctrlKey||e.metaKey||matchMedia('(pointer:fine)').matches)){e.preventDefault();el('form').requestSubmit()}}
+let unlockNavigation,streamGate=null,actionNumber=0
 select(0)
-el('#lock').onclick=()=>{el('#key').value='';q.value='';saved=script.value;clear();location.reload()}
+el('#lock').onclick=()=>{for(const k of Object.keys(sessionStorage))if(k.startsWith('unsent:'+host+':'))sessionStorage.removeItem(k);el('#key').value='';q.value='';saved=script.value;clear();location.reload()}
 for(const id of ['#repo','#pr'])el(id).oninput=clear
-topic.oninput=()=>{choose('');fresh=true;clear()}
-el('#key').oninput=()=>{showBuilders([]);disconnected=false;btn.disabled=false;fresh=false;operation='';clear();resetRail();el('#repos').replaceChildren();el('#state').textContent='尚未連線';el('#state').className='';el('#topics').replaceChildren();el('#model').replaceChildren(new Option('預設模型',''));el('#proof').replaceChildren();el('#repo').value=el('#sha').value='';if(host){q.value='';topic.value='日常';file.value='';file.onchange()}host='';cid='';pending=null;readonly=false;selectedRepo=selectedBase='';el('#recent').replaceChildren();el('#studio').hidden=true;script.value=saved=''}
+topic.oninput=()=>{if(!cid)fresh=true}
+let renamePending=Promise.resolve()
+topic.onchange=()=>{
+ const t=activeThread(),name=topic.value.trim()
+ if(!t||name===t.name)return
+ if(!name||readonly){topic.value=t.name;return}
+ renamePending=changeThread({name}).then(ok=>{if(!ok&&t.id===cid)topic.value=t.name}).catch(offline)
+}
+el('#key').oninput=()=>{threads=[];managed=false;transfer=null;drawThreads();showBuilders([]);disconnected=false;btn.disabled=false;fresh=false;operation='';clear();resetRail();el('#repos').replaceChildren();el('#state').textContent='尚未連線';el('#state').className='';el('#topics').replaceChildren();el('#model').replaceChildren(new Option('預設模型',''));el('#proof').replaceChildren();el('#repo').value=el('#sha').value='';if(host){q.value='';topic.value='日常';file.value='';file.onchange()}host='';cid='';pending=null;readonly=false;selectedRepo=selectedBase='';el('#recent').replaceChildren();el('#studio').hidden=true;script.value=saved=''}
 async function api(op,args={}){
  if(disconnected&&['create','draft','repeat_draft','decide','assess','withdraw','request_work','search','studio'].includes(op))throw Error()
  const r=await fetch('/api',{method:'POST',headers:{Authorization:el('#key').value,'Content-Type':'application/json'},body:JSON.stringify({op,host,...args})})
@@ -361,10 +524,16 @@ async function api(op,args={}){
 async function perform(action){
  if(busy)return
  busy=true
- const controls=document.querySelectorAll('input,textarea,select,button:not(#lock)')
+ const generation=++actionNumber
+ const controls=document.querySelectorAll('input:enabled,textarea:enabled,select:enabled,button:enabled:not(#lock)')
  controls.forEach(x=>x.disabled=true);note.textContent='處理中…'
- try{await action()}catch{offline();note.textContent='連線失敗，請確認登入碼和隧道。重送前請查詢原紀錄。'}
- finally{if(note.textContent==='處理中…')note.textContent='已更新';busy=false;controls.forEach(x=>x.disabled=false)
+ const release=()=>{actionNumber++;busy=false;controls.forEach(x=>x.disabled=false)}
+ unlockNavigation=()=>{
+  streamGate=release
+  for(const x of document.querySelectorAll('#menu,#dismiss,#new,#findThread,#recent button'))x.disabled=false
+ }
+ try{await action()}catch{if(generation!==actionNumber)return;offline();note.textContent='連線失敗，請確認登入碼和隧道。重送前請查詢原紀錄。'}
+ finally{if(generation!==actionNumber)return;streamGate=null;if(note.textContent==='處理中…')note.textContent='已更新';busy=false;controls.forEach(x=>x.disabled=false)
  if(disconnected)offline()
  else if(readonly){btn.disabled=[0,3].includes(tab);el('#save').disabled=true}
  }
@@ -531,15 +700,12 @@ function answer(card,text){
 async function resume(){
  await connect()
  await models()
- const names=await api('conversations')
- el('#recent').replaceChildren()
+ threads=await api('conversations',{details:true})
+ drawThreads()
  el('#topics').replaceChildren()
- for(const item of names){
- const label=item.name+' · '+item.id.slice(0,6)
- node(el('#recent'),'button',label).onclick=()=>{if(!select(0))return;choose(item.id);fresh=false;perform(resume)}
- node(el('#topics'),'option',label).value=item.name
- }
- const current=names.find(n=>n.id===cid)
+ for(const t of threads)node(el('#topics'),'option',t.name+' · '+t.id.slice(0,6)).value=t.name
+ const current=activeThread()
+ if(current){transfer=null;showRoute(current.model)}
  if(current)topic.value=current.name
  else if(cid)choose('')
  const page=cid?await pageOf('history',cid):{items:[]}
@@ -568,10 +734,18 @@ async function resume(){
  check.className='checkModels';check.onclick=checkModels
  }else answer(card,item.reply.answer||item.reply.status)
  evidence(card,item.reply)
+ if(managed&&item.reply.answer)node(card,'button','提議記憶').onclick=()=>{
+ const subject=prompt('待審主題'),value=subject&&prompt('從這一輪提取的候選內容（只存本機）')
+ if(!value)return
+ perform(async()=>{
+  const r=await api('profile_memory',{action:'propose',conversation:cid,turn:item.id,subject,value,inferred:true})
+  note.textContent=r.status==='OK'?'已加入待審記憶，核准後才能取用。':'未儲存，請檢查內容與權限。'
+ })
+}
  if(item.reply.answer)node(card,'button','加入企劃').onclick=()=>openStudio(item.reply.answer)
  if(item.reply.answer)node(card,'button','用回答建單').onclick=()=>draftFrom(item.reply.answer)
  node(card,'button','轉成草稿').onclick=()=>draftFrom(item.question)
- node(card,'small',item.created+' UTC · '+(item.reply.model||'模型未回報')+' · '+(item.reply.usage?.total_tokens??'未知')+' tokens')
+ node(card,'small',item.created+' UTC · '+(item.reply.requested?item.reply.requested+' → ':'')+(item.reply.model||'模型未回報')+' · '+(item.reply.usage?.total_tokens??'未知')+' tokens')
  }
  out.prepend(fragment)
  }
@@ -658,6 +832,7 @@ el('#assess').onclick=()=> {
  })
 }
 async function sendTurn(payload,retry=false){
+ await renamePending
  if(disconnected||readonly)throw Error()
  if(!retry&&pending&&!pending.question){
  if(!confirm('主機查無前次記錄，可能已計費。以新 ID 傳送現在的內容？'))return
@@ -670,7 +845,19 @@ async function sendTurn(payload,retry=false){
  }
  pending={...payload,id:uuid()}
  sessionStorage.setItem('turn:'+host+cid,pending.id)
- const reply=await stream(pending)
+ const generation=actionNumber
+ pending.revision=activeThread()?.revision??0
+ pending.expected_route=currentChatRoute()||null
+ if(!retry&&payload.mode==='chat'&&transfer?.id===cid&&transfer.model===currentChatRoute())pending.context=transfer.digest
+ transfer=null
+ unlockNavigation()
+ const targetKey=draftKey(),submitted=q.value
+ const reply=await stream(pending,generation)
+ if(reply&&(!reply.status||reply.status==='UNKNOWN')&&sessionStorage.getItem(targetKey)===submitted)
+  sessionStorage.removeItem(targetKey)
+ if(generation!==actionNumber)return
+ streamGate=null
+
  if(reply.status==='UNKNOWN'){
  q.value='';await resume();note.textContent=missingRoute(reply)?routeHint:'UNKNOWN · 待核對，未自動重送';return
  }
@@ -687,6 +874,21 @@ el('form').onsubmit=e=>{
  const name=topic.value.trim()
  if(!text||!name){note.textContent='請輸入對話名稱和問題。';return}
  const kind=mode.value,f=file.files[0]
+ if(/^請記住(?:我的偏好|這項事實)：/.test(text)){
+  if(!managed||f||kind!=='chat'){
+   note.textContent='請在管理端的文字聊天中提出記憶。未外送。';return
+  }
+  const conversation=await ensureConversation()
+  const {item}=await api('profile_memory',{action:'suggest',conversation,question:text})
+  if(!item){note.textContent='只接受一行 160 字以內的非敏感文字。未外送。';return}
+  if(!confirm('只在本機建立待審候選？不呼叫模型。\n'+item.subject+' · '+item.value)){
+   note.textContent='已取消，未保存記憶、未外送。';return
+  }
+  const r=await api('profile_memory',{action:'propose',conversation,...item})
+  if(r.status!=='OK'){note.textContent='未儲存，請核對內容或同一主題候選。';return}
+  q.value='';stash();await resume()
+  note.textContent='候選已保存，請至個人記憶核准。未外送。';return
+ }
  if(kind==='chat'&&el('#model').selectedOptions[0]?.disabled){note.textContent='原模型已移除，請明確選擇聊天模型。';return}
  if(kind==='chat'&&!f&&!text.startsWith('/chat ')){
  if(/^(?:\/?status|主機狀態|主机状态|有哪些代理在跑)[？?]?$/i.test(text))return monitor()
@@ -714,7 +916,8 @@ el('form').onsubmit=e=>{
  if(tab===3){
  const conversation=await ensureConversation(),sha=el('#sha').value.trim()
  const worker=el('#builder').value||undefined
- const body=JSON.stringify([conversation,repo,sha,text,worker])
+ const skills=el('#skill').value?[JSON.parse(el('#skill').value)]:undefined
+ const body=JSON.stringify([conversation,repo,sha,text,worker,...(skills||[])])
  if(!operation||draftBody!==body){
  const hash=await draftHash(body)
  const key='draft:'+host+conversation
@@ -722,7 +925,7 @@ el('form').onsubmit=e=>{
  operation=saved?.[0]===hash?saved[1]:uuid();draftBody=body
  sessionStorage.setItem(key,hash+'.'+operation)
  }
- data=await api('draft',{repo,sha,goal:text,operation,conversation,reuse:true,worker})
+ data=await api('draft',{repo,sha,goal:text,operation,conversation,reuse:true,worker,skills})
  }else if(tab===4){
  const page=await pageOf('jobs',cid||null)
  data=page.items;data.before=page.before
@@ -755,7 +958,7 @@ function renderJob(a,job,phase=job.state){
  node(a,'p',item.goal)
  jobLink(a,job)
  progress(a,job.id)
- if(!readonly&&['DRAFT','REQUESTED'].includes(job.state)){
+ if(!readonly&&!item.diagnostic&&['DRAFT','REQUESTED'].includes(job.state)){
  const requested=job.state==='REQUESTED'
  node(a,'button',requested?'撤回請求':'送到主機待辦').onclick=()=>perform(async()=>{
  const response=await api(requested?'withdraw':'request_work',{job_id:job.id})
@@ -774,7 +977,7 @@ function renderJobs(data,before){
  }
 function returnChat(){
  if(!select(0))return
- perform(async()=>{await resume();el('#scroll').scrollTop=lastScroll;q.focus({preventScroll:true})})
+ restoreText();perform(async()=>{await resume();el('#scroll').scrollTop=lastScroll;q.focus({preventScroll:true})})
 }
 el('#talk').onclick=returnChat
 el('#queue').onclick=()=>{if(select(4))el('form').requestSubmit()}
@@ -802,6 +1005,7 @@ function jobLink(box,job){
 }
 const stages={DRAFT:'草稿 · 未批准',REQUESTED:'等待主機選單',WAITING:'待批准 · 核對單次碼',APPROVED:'已批准 · 等待主機消耗',EXPIRED:'已過期 · 請主機重新核對',CANCELLED:'已取消 · 核對後重新請求',UNKNOWN_EXTERNAL_STATE:'執行不明 · 查主機，勿重派',FAILED:'失敗 · 檢查回執',RUNNING:'正在執行 · 稍後重新讀取',TURN_ENDED:'回合結束 · 核對差異',REVIEW_PENDING:'已完成 · 待回審',COMPLETED:'已完成'}
 function repeatOption(box,id,item){
+ if(item.diagnostic)return
  const panel=node(box,'div','')
  panel.className='repeat'
  node(panel,'small','另開只複製任務內容，須重新申請批准。同一原單只衍生一張草稿。')
@@ -896,7 +1100,7 @@ async function inspectOrder(id,expected=undefined){
  meta.open=['DRAFT','REQUESTED'].includes(job.state)
  node(meta,'summary','目的、權限與完整單號')
  const dl=node(meta,'dl','')
- for(const [k,v] of Object.entries({'目的專案':item.repo,'Revision':item.base,'執行器':item.worker,'外送範圍':info.spec?.scope||'依主機核准路由與工作區權限','預算':info.spec?.budget??'未回報 · 主機須先核對','對話 ID':item.conversation||'舊版未記錄','單號':id,'操作 ID':item.operation||'舊版未記錄'})){
+ for(const [k,v] of Object.entries({'目的專案':item.repo,'Revision':item.base,'執行器':item.worker,'施工模型':item.build_route||'主機核對','技能':item.selected_skill_refs?.map(x=>x.skill_id+' '+x.version).join('、')||'未選擇','外送範圍':item.diagnostic?'固定測試短句，無工具、對話或專案內容':info.spec?.scope||'依主機核准路由與工作區權限','預算':info.spec?.budget??item.budget??'未回報 · 主機須先核對','對話 ID':item.conversation||'舊版未記錄','單號':id,'操作 ID':item.operation||'舊版未記錄'})){
  node(dl,'dt',k);node(dl,'dd',v)
  }
  progress(box,id)
@@ -912,4 +1116,563 @@ async function inspectOrder(id,expected=undefined){
  el('#events summary').textContent='事件紀錄 · '+(events.lastChild?.textContent||phase)
  return info
 }
+
+;
+function groupThreads(items, query, archived, now = Date.now()) {
+  const q = String(query == null ? '' : query).toLowerCase();
+
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const todayStart = today.getTime();
+  const weekStart = todayStart - 7 * 24 * 60 * 60 * 1000;
+
+  const pinned = [];
+  const todayRows = [];
+  const weekRows = [];
+  const earlierRows = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (!!item.archived !== archived) continue;
+
+    const name = String(item.name == null ? '' : item.name).toLowerCase();
+    const id = String(item.id == null ? '' : item.id).toLowerCase();
+    if (q && name.indexOf(q) === -1 && id.indexOf(q) === -1) continue;
+
+    const row = {
+      id: item.id,
+      name: item.name,
+      pinned: !!item.pinned,
+      archived: !!item.archived,
+      updated: item.updated
+    };
+
+    if (item.pinned) {
+      pinned.push(row);
+    } else if (item.updated >= todayStart) {
+      todayRows.push(row);
+    } else if (item.updated >= weekStart) {
+      weekRows.push(row);
+    } else {
+      earlierRows.push(row);
+    }
+  }
+
+  const result = [];
+  if (pinned.length) result.push(['置頂', pinned]);
+  if (todayRows.length) result.push(['今天', todayRows]);
+  if (weekRows.length) result.push(['近七天', weekRows]);
+  if (earlierRows.length) result.push(['更早', earlierRows]);
+  return result;
+}
+
+let threads=[],inArchive=false,transfer=null,managed=false
+const activeThread=()=>threads.find(t=>t.id===cid)
+const draftKey=()=>host&&cid?'unsent:'+host+':'+cid:null
+function stash(){
+ if(tab!==0||!draftKey())return
+ if(q.value)sessionStorage.setItem(draftKey(),q.value)
+ else sessionStorage.removeItem(draftKey())
+}
+function restoreText(){
+ if(tab===0)q.value=sessionStorage.getItem(draftKey())||''
+}
+q.addEventListener('input',stash)
+function currentChatRoute(){return el('#model').selectedOptions[0]?.dataset.route||''}
+function drawThreads(){
+ const box=el('#recent')
+ box.replaceChildren()
+ const groups=groupThreads(threads,el('#findThread').value.trim(),inArchive)
+ for(const [name,items] of groups){
+  node(box,'small',name)
+  for(const t of items){
+   const b=node(box,'button',t.name+' · '+t.id.slice(0,6))
+   b.dataset.thread=t.id
+   b.setAttribute('aria-current',String(t.id===cid))
+   b.onclick=()=>{
+    if(!select(0))return
+    choose(t.id);fresh=false;restoreText();drawer(false)
+    perform(resume)
+   }
+  }
+ }
+ if(!groups.length)node(box,'small',inArchive?'沒有封存對話':'尚無符合的對話')
+ const t=activeThread()
+ el('#threadTools').hidden=!t||readonly
+ el('#pin').textContent=t?.pinned?'取消置頂':'置頂'
+ el('#archive').textContent=t?.archived?'移回':'封存'
+ el('#archived').textContent=inArchive?'返回最近':'已封存'
+ el('#profile').hidden=!managed||!t
+}
+function drawer(open){
+ document.body.classList.toggle('drawer',open)
+ if(matchMedia('(max-width:760px)').matches){
+  el('main').inert=open
+  if(open)el('#findThread').focus()
+  else el('#menu').focus()
+ }
+}
+el('#fold').onclick=e=>e.target.setAttribute('aria-expanded',String(!document.body.classList.toggle('folded')))
+el('#menu').onclick=()=>drawer(true)
+el('#dismiss').onclick=()=>drawer(false)
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&document.body.classList.contains('drawer'))drawer(false)
+})
+matchMedia('(max-width:760px)').onchange=()=>drawer(false)
+el('#findThread').oninput=drawThreads
+el('#archived').onclick=()=>{inArchive=!inArchive;drawThreads()}
+async function changeThread(changes){
+ if(!changes.name)await renamePending
+ const t=activeThread()
+ if(!t||readonly)return false
+ const r=await api('edit_thread',{conversation:t.id,revision:t.revision,changes})
+ if(t.id!==cid)return false
+ if(r.status!=='OK'){
+  note.textContent=r.status==='CONFLICT'?'其他裝置已變更，請重新載入對話。':'未儲存，請先刷新主機目錄。'
+  return false
+ }
+ Object.assign(t,changes,{revision:r.revision})
+ if(changes.name)topic.value=t.name
+ drawThreads()
+ return true
+}
+el('#rename').onclick=()=>{
+ const name=prompt('修改這段對話的名稱',activeThread()?.name)?.trim()
+ if(name&&name.length<=80)perform(()=>changeThread({name}))
+}
+el('#pin').onclick=()=>perform(()=>changeThread({pinned:!activeThread().pinned}))
+el('#archive').onclick=()=>perform(()=>changeThread({archived:!activeThread().archived}))
+function showRoute(id){
+ const m=el('#model')
+ if(id&&![...m.options].some(o=>o.value===id)){
+  const opt=node(m,'option',id);opt.value=opt.dataset.route=id
+ }
+ m.value=id||''
+}
+async function selectChatRoute(model,fromSelect=false){
+ if(readonly||busy&&!fromSelect||tab!==0)return false
+ if(!cid){
+  const text=q.value
+  await ensureConversation()
+  threads=await api('conversations',{details:true});q.value=text;stash()
+ }
+ if(!await changeThread({model}))return false
+ showRoute(model)
+ transfer=null
+ const id=cid
+ model=currentChatRoute()
+ if(!model)return true
+ const peek=await api('context_preview',{conversation:id,model})
+ if(cid===id&&peek.digest&&confirm('切換到 '+model+'。要在下一次聊天附上以下其他來源的節錄嗎？取消可只切換模型。\n\n'+peek.text))
+  transfer={id,model,digest:peek.digest}
+ note.textContent='已選用 '+model+(transfer?' · 下次附上核准節錄':' · 未傳送')
+ return true
+}
+el('#model').onchange=()=>{
+ transfer=null
+ const next=el('#model').value
+ showRoute(activeThread()?.model)
+ perform(async()=>{
+  if(next){
+   const catalog=await api('sources',{action:'refresh',query:next})
+   if(catalog.catalog!=='OK'||!catalog.items.some(x=>x.id===next&&x.available&&x.allowed&&!x.disabled)){
+    note.textContent='未變更，模型不在核准目錄中。';return
+   }
+  }
+  await selectChatRoute(next||null,true)
+ })
+}
+for(const [id,panel] of [['pick','models'],['connections','connections'],['workers','executors'],['mobileLink','connections']]){
+ el('#'+id).onclick=()=>{
+  if(!host){note.textContent='請先登入主機並載入對話。';el('#key').focus();return}
+  openOperator(panel)
+ }
+}
+window.addEventListener('operatorchange',event=>{
+ if(!host||busy)return
+ if(event.detail.action==='select')el('#builder').value=''
+ models().then(()=>{if(activeThread())showRoute(activeThread().model)}).catch(offline)
+})
+
+;
+/* Owner credentials and endpoint configuration never cross this UI boundary. */
+;(() => {
+ const roles={chat:'聊天',review:'審查',build:'施工'}
+ const states={OK:'已完成',UNCHECKED:'尚未核對',STALE:'已過期',UNAVAILABLE:'無法使用',
+  INSTALLED:'已安裝，尚未驗證登入',NOT_INSTALLED:'未安裝',NOT_CONFIGURED:'未設定',
+  AUTH_REQUIRED:'權限待核對',UNTESTED:'未核驗',SOURCE_REQUIRED:'來源待辨識',BLOCKED_NOT_INSTALLED:'未安裝',INCOMPATIBLE:'版本不符',CONNECTED:'已連線',DISABLED:'已停用',UNKNOWN:'結果未明，請查回執',
+  NOT_ALLOWED:'主機未核准此選項',READ_ONLY:'唯讀模式',BUSY:'主機忙碌',MISMATCH:'回報模型不符',
+  FAILED:'測試失敗',DETECTED:'已偵測，登入未驗',NOT_AVAILABLE:'尚不可用',INVALID:'請核對輸入',
+  CONFLICT:'版本已變更，請重新載入',FORBIDDEN:'主機未授權',TESTED:'已測試',ERROR:'操作未成功'}
+ const group=id=>/^(auto|group)\//.test(id)
+ function add(parent,tag,text='',cls=''){
+  const e=document.createElement(tag)
+  if(cls)e.className=cls
+  e.textContent=text
+  parent.append(e)
+  return e
+ }
+ function button(parent,text,fn,cls=''){
+  const b=add(parent,'button',text,cls)
+  b.type='button';b.onclick=fn
+  return b
+ }
+ function label(state){return Object.hasOwn(states,state)?states[state]:state||'未回報'}
+ let active
+ window.openOperator=function(tab='models',initialMode){
+  if(active?.open)return
+  const picker=tab==='models',opener=document.activeElement
+  const modal=active=add(document.body,'dialog','','op-console')
+  modal.id=picker?'operatorModels':'operatorConnections'
+  modal.setAttribute('aria-labelledby','opTitle')
+  let epoch=0,timer,locked=false,offset=0,query='',role='chat'
+  let mode=initialMode|| (group(currentChatRoute())?'auto':'manual')
+  let source='',sourcePicker
+  const favKey='model-favorites:'+host
+  let favorites=new Set()
+  try{favorites=new Set(JSON.parse(localStorage.getItem(favKey)||'[]').filter(x=>typeof x==='string'))}catch{}
+  const top=add(modal,'div','','op-top')
+  add(top,'h2',picker?'選擇聊天模型':'連線').id='opTitle'
+  button(top,'關閉',()=>modal.close())
+  const content=add(modal,'div','','op-body')
+  const tools=add(content,'div','','op-tools')
+  const note=add(content,'div','','op-note')
+  note.setAttribute('role','status')
+  const rows=add(content,'div','','op-list')
+  const page=add(content,'div','','op-flex')
+  function say(text,bad=false){
+   note.textContent=text
+   note.classList.toggle('op-error',bad)
+  }
+  modal.onkeydown=e=>{if(e.key==='Escape')e.stopPropagation()}
+  modal.onclose=()=>{
+   clearTimeout(timer);++epoch
+   modal.remove()
+   if(active===modal&&opener?.isConnected)opener.focus({preventScroll:true})
+  }
+  modal.showModal()
+
+  function controls(){
+   tools.replaceChildren()
+   if(!picker){
+    const tabs=add(tools,'div','','op-group')
+    for(const [id,name] of [['connections','模型來源'],['executors','執行器']]){
+     const b=button(tabs,name,()=>{
+      if(locked||id===tab)return
+      tab=id;query='';offset=0;controls();load()
+     })
+     b.setAttribute('aria-pressed',String(tab===id))
+     if(tab===id)b.focus()
+    }
+   }
+   if(tab==='executors'){
+    add(tools,'p','偵測只核對工具與版本，不執行任務或登入。選擇只影響新草稿。','op-meta')
+    button(tools,'重新偵測',()=>load())
+    return
+   }
+   const bar=add(tools,'div','','op-flex')
+   const modes=add(bar,'div','','op-group')
+   for(const [id,name] of [['manual','手動模型'],['auto','Auto 群組']]){
+    const b=button(modes,name,()=>{
+     if(locked||id===mode)return
+     mode=id;source='';offset=0;controls();load()
+    })
+    b.setAttribute('aria-pressed',String(mode===id))
+   }
+   button(bar,'刷新目錄',()=>load('refresh')).disabled=readonly
+   const filter=add(tools,'div','','op-flex op-filter')
+   sourcePicker=add(filter,'select')
+   sourcePicker.setAttribute('aria-label','模型來源')
+   add(sourcePicker,'option','所有來源').value=''
+   sourcePicker.onchange=()=>{source=sourcePicker.value;offset=0;load()}
+   const search=add(filter,'input')
+   search.type='search';search.placeholder='搜尋來源或模型名稱';search.maxLength=80
+   search.setAttribute('aria-label',search.placeholder);search.value=query
+   search.oninput=e=>{
+    if(e.isComposing)return
+    query=search.value.trim();offset=0
+    clearTimeout(timer);++epoch;rows.replaceChildren();page.replaceChildren()
+    timer=setTimeout(()=>load(),220)
+   }
+   search.oncompositionend=()=>search.oninput({})
+   search.onkeydown=e=>{
+    if(e.isComposing)return
+    if(e.key==='Enter'){e.preventDefault();load()}
+    if(e.key==='ArrowDown')rows.querySelector('button:enabled')?.focus()
+   }
+   if(picker)search.focus()
+   if(favorites.size){
+    const details=add(tools,'details')
+    add(details,'summary','本機收藏 · '+favorites.size)
+    for(const id of favorites)button(details,id,()=>{
+     mode=group(id)?'auto':'manual';source='';query=id;offset=0;controls();load()
+    })
+   }
+  }
+
+  function confirmAction(action,args,text){
+   if(locked||readonly||!confirm(text))return
+   load(action,{...args,confirmed:true,operation:uuid()})
+  }
+  async function choose(id){
+   if(locked||readonly)return
+   locked=true;content.inert=true
+   try{
+    if(await selectChatRoute(id))modal.close()
+    else say('未切換。請核對對話及路由設定。',true)
+   }catch{say('切換未確認，請重新載入對話核對。',true)}
+   finally{locked=false;content.inert=false}
+  }
+  function executorRows(data,admin){
+   for(const x of data.items){
+    const row=add(rows,'div','','op-entry')
+    add(row,'strong',x.id+(x.selected?' · 新草稿預設':''))
+    add(row,'div',[x.installed?'已安裝':'未安裝',x.protocol,x.version,x.disabled?'已停用':label(x.state),x.checked].filter(Boolean).join(' · '),'op-meta')
+    add(row,'div',x.capabilities?.length?'支援 '+x.capabilities.join('、'):'尚未確認可用能力','op-meta')
+    if(x.receipt)add(row,'div',x.receipt,'op-meta')
+    if(!admin)continue
+    const actions=add(row,'div','','op-flex')
+    const run=(action,text)=>button(actions,text,()=>confirmAction(action,{worker:x.id},x.id+' · '+text+'？不會執行工單。'))
+    if(x.installed&&['paseo','dsh','opencode','hermes','codex'].includes(x.id))run('probe','檢查版本')
+    if(x.selectable&&!x.selected)run('select',x.disabled?'重新啟用並設為預設':'設為新草稿預設')
+    if(!x.disabled)run('disable','停用')
+    else if(!x.selectable)run('enable','解除停用')
+    for(const [name,rev,protocol] of x.candidates||[]){
+     add(row,'div',name+' · '+protocol+(rev?' · '+rev:'')+(name===x.origin?' · 已選候選，來源未驗':''),'op-meta')
+     if(name!==x.origin)button(row,'選擇候選 '+name,()=>confirmAction('origin',
+      {worker:x.id,candidate:name},'只記錄候選，不會安裝、登入或執行。'))
+    }
+    if(x.id==='opencode'&&data.diagnostic&&x.installed&&!x.disabled&&cid){
+     button(actions,'建立測試草稿',async()=>{
+      if(locked||!confirm('只建立固定合成測試單。需另在主機批准，不會傳送對話。'))return
+      const slot='check:'+host+':'+cid,operation=sessionStorage.getItem(slot)||uuid()
+      sessionStorage.setItem(slot,operation);locked=true
+      try{
+       const job=await api('check_draft',{conversation:cid,confirmed:true,operation})
+       say('測試單 '+job.id+' · '+(stages[job.state]||job.state))
+       await orders(cid)
+      }catch{say('請先讀回原操作，未自動重送。',true)}
+      finally{locked=false}
+     })
+    }
+   }
+  }
+
+  function modelRows(data,admin){
+   sourcePicker.replaceChildren()
+   add(sourcePicker,'option','所有來源').value=''
+   for(const id of new Set([source,...(data.sources||[])])){
+    if(id)add(sourcePicker,'option',id).value=id
+   }
+   sourcePicker.value=source
+   const checked=data.catalog==='OK'
+   const info=add(rows,'div','','op-info')
+   add(info,'div','Magpie 目錄 · '+(checked?'可讀':label(data.catalog))+
+    (data.http?' · HTTP '+data.http:'')+(data.checked?' · '+data.checked:''),'op-meta')
+   if(!checked)add(info,'div','目錄狀態待確認，請刷新。','op-error')
+   if(picker)add(info,'div','對話選擇 · '+(currentChatRoute()||'主機預設'))
+   if(!picker){
+    add(info,'div','目錄可讀不代表生成成功。主機設定版本 '+data.revision,'op-meta')
+    const reply=data.last_reply
+    add(info,'div',reply?['最近聊天', (reply.requested||'未回報')+' → '+(reply.actual||'未回報'),
+      reply.checked,(reply.tokens??'未知')+' tokens','費用未回報'].join(' · '):'尚無近期生成回執','op-meta')
+    const p=data.last_probe
+    if(p)add(info,'div',['上次生成測試',p.requested+' → '+(p.actual||'未回報'),label(p.status),
+      p.http?'HTTP '+p.http:'',p.checked,p.operation].filter(Boolean).join(' · '),'op-meta')
+    for(const [id,name] of Object.entries(roles)){
+     const stale=data.missing?.includes(id)
+     add(info,'div',name+' · '+(data.roles[id]||'未設定')+(stale?' · 路由失效，請重新選擇':''),stale?'op-error':'')
+    }
+    if(admin){
+     const line=add(info,'label','設定角色','op-flex')
+     const select=add(line,'select')
+     for(const [value,name] of Object.entries(roles))add(select,'option',name).value=value
+     select.value=role
+     select.onchange=()=>{role=select.value}
+    }
+   }
+   if(!data.items.length)add(rows,'p','沒有符合的模型。請調整關鍵字或切換手動／Auto。')
+   for(const x of data.items){
+    const row=add(rows,'div','','op-entry')
+    const usable=checked&&x.available&&x.allowed&&!x.disabled
+    const line=add(row,'div','','op-flex')
+    const name=add(line,'strong',x.id)
+    if(picker){
+     const star=button(line,'',()=>{
+      if(favorites.has(x.id))favorites.delete(x.id)
+      else favorites.add(x.id)
+      try{localStorage.setItem(favKey,JSON.stringify([...favorites]))}catch{}
+      controls();starState();star.focus()
+     })
+     function starState(){
+      star.textContent=favorites.has(x.id)?'★':'☆'
+      star.setAttribute('aria-label','收藏 '+x.id)
+      star.setAttribute('aria-pressed',String(favorites.has(x.id)))
+     }
+     starState()
+     if(x.id===currentChatRoute())name.append(' · 目前')
+    }
+    const state=x.disabled?'已停用':!x.allowed?'未獲主機核准':!checked?'待核對':x.available?'目錄已列出':'目錄未列出'
+    add(row,'div',[x.source,x.group?'Auto 群組':'手動模型',state].join(' · '),'op-meta')
+    if(picker&&usable&&!readonly)button(row,'選用',()=>choose(x.id),'op-primary')
+    if(picker||!admin||!x.allowed)continue
+    const actions=add(row,'div','','op-flex')
+    const act=(action,text,extra={})=>confirmAction(action,{model:x.id,revision:data.revision,...extra},text)
+    if(usable){
+     button(actions,'套用至角色',()=>act('role',roles[role]+' · '+(data.roles[role]||'未設定')+' → '+x.id+'？僅影響未來工作。',{role}))
+     button(actions,'測試生成',()=>act('probe','向 '+x.id+' 送出一次合成短句？不含對話內容，可能計費。'))
+    }
+    button(actions,x.disabled?'重新啟用':'停用',()=>act('disable',(x.disabled?'重新啟用 ':'停用 ')+x.id+'？',{disabled:!x.disabled}))
+   }
+   if(data.total>50){
+    const move=n=>{offset+=n;load()}
+    button(page,'上一頁',()=>move(-50)).disabled=offset===0
+    add(page,'span',(offset+1)+'–'+(offset+data.items.length)+' / '+data.total)
+    button(page,'下一頁',()=>move(50)).disabled=offset+50>=data.total
+   }
+  }
+
+  async function load(action='list',args={}){
+   if(locked)return
+   clearTimeout(timer)
+   const ticket=++epoch,worker=tab==='executors',write=!['list','refresh'].includes(action)
+   locked=write;content.inert=write
+   rows.replaceChildren();page.replaceChildren()
+   say(action==='probe'?'測試中，請勿重送…':'讀取中…')
+   try{
+    const data=await api(worker?'executors':'sources',{action,...(worker?{}:{mode,query,offset,source}),...args})
+    if(ticket!==epoch||!modal.open)return
+    if(data.status!=='OK'){
+     const p=action==='probe'&&data.last_probe
+     if(p&&p.operation===args.operation)add(rows,'p',[p.requested,p.http?'HTTP '+p.http:'',p.checked,p.operation].filter(Boolean).join(' · '),'op-meta')
+     say(label(data.status)+'。請重新讀取並核對結果。',true)
+     button(rows,'重新讀取',()=>load())
+     return
+    }
+    const admin=data.admin&&!readonly
+    if(worker)executorRows(data,admin)
+    else modelRows(data,admin)
+    if(write||action==='refresh')window.dispatchEvent(new CustomEvent('operatorchange',{detail:{action,roles:data.roles,revision:data.revision}}))
+    say(write?'已收到主機回執，請核對下方狀態。':readonly?'唯讀模式，無法變更設定。':!picker&&!admin?'僅主機管理員可變更或測試。':'')
+    if(document.activeElement?.tagName!=='INPUT')content.scrollTop=0
+   }catch{
+    if(ticket!==epoch)return
+    say('無法確認主機狀態。請檢查連線後讀回，未自動重送。',true)
+    button(rows,'重新讀取',()=>load())
+   }finally{
+    if(ticket===epoch){locked=false;content.inert=false}
+   }
+  }
+  controls()
+  return load()
+ }
+})()
+
+;
+el('#profile').onclick=()=>{
+ if(!managed||!cid||readonly)return
+ const conversation=cid,modal=node(document.body,'dialog','')
+ modal.id='profileDialog'
+ modal.setAttribute('aria-label','個人記憶')
+ const head=node(modal,'header','個人記憶')
+ node(head,'button','關閉').onclick=()=>modal.close()
+ modal.onclose=()=>modal.remove()
+ node(modal,'small','先審核再取用。加入輸入框後才能隨訊息送出。技能只保存文字流程。')
+ const tools=node(modal,'div',''),scope=node(tools,'select',''),kind=node(tools,'select','')
+ scope.setAttribute('aria-label','記憶範圍')
+ kind.setAttribute('aria-label','新增類別')
+ for(const [id,title] of [['conversation','此對話'],['global','全域人物畫像'],['project','關聯專案']])
+  node(scope,'option',title).value=id
+ for(const [id,title] of [['fact','事實'],['preference','偏好'],['project','專案'],['skill','技能']])
+  node(kind,'option',title).value=id
+ const field=placeholder=>{
+  const input=node(tools,'input','');input.placeholder=placeholder;input.setAttribute('aria-label',placeholder);return input
+ }
+ const repo=field('已關聯的 owner/repo'),query=field('搜尋記憶')
+ repo.value=selectedRepo;repo.hidden=true;query.maxLength=120
+ const status=node(modal,'div',''),list=node(modal,'div','')
+ status.setAttribute('role','status')
+ const call=async(action,args={})=>{
+  const r=await api('profile_memory',{conversation,scope:scope.value,repo:repo.value.trim(),action,...args})
+  if(r.status!=='OK')throw Error(r.status)
+  return r
+ }
+ let locked=false
+ async function run(fn){
+  if(locked)return
+  locked=tools.inert=list.inert=true;status.textContent='處理中…'
+  try{await fn();if(status.textContent==='處理中…')status.textContent='完成'}
+  catch{status.textContent='未確認，請核對範圍、內容與版本後重新查詢。'}
+  finally{locked=tools.inert=list.inert=false}
+ }
+ function button(box,label,fn){node(box,'button',label).onclick=()=>run(fn)}
+ async function load(offset=0,action='list'){
+  list.replaceChildren()
+  const r=await call(action,{query:query.value.trim(),offset})
+  status.textContent=(r.disabled?'已停用取用':'共 '+r.total+' 筆')+(action==='recall'?' · 含全域核准項目':'')
+  if(action==='list')button(list,r.disabled?'恢復取用':'停用取用',async()=>{
+   await call('disable',{disabled:!r.disabled});await load()
+  })
+  for(const t of r.items){
+   const card=node(list,'article',''),ref={id:t.id,revision:t.revision}
+   node(card,'b',t.subject+' · '+t.state)
+   node(card,'p',t.value)
+   node(card,'small',[t.kind,t.confidence,t.evidence_id||'手動',t.updated_at,'v'+t.revision].join(' · '))
+   if(action==='recall'){
+    button(card,'加入輸入框',async()=>{
+     const check=await call('recall',{query:query.value.trim()})
+     if(!check.items.some(x=>x.id===t.id&&x.revision===t.revision)||cid!==conversation||tab!==0)throw Error()
+     q.value+=(q.value?'\n':'')+t.subject+'：'+t.value;stash();modal.close()
+    })
+    continue
+   }
+   if(t.conflicts_with)node(card,'p','同主題已有版本，核准後取代。')
+   async function change(action,extra={}){
+    if(t.kind==='skill'&&['approve','rollback'].includes(action)){
+     const p=await call('skill_preview',ref)
+     if(p.test!=='PASS'||!confirm('文字政策檢查 '+p.test+'，不會執行。\n'+p.diff+'\n確認'+(action==='approve'?'核准':'回退')+'？'))return
+     extra.digest=p.digest
+    }else if(!confirm('確認變更「'+t.subject+'」？'+(action==='forget'?'無法從備份匯回此項。':'')))return
+    await call(action,{...ref,...extra,confirmed:true});await load()
+   }
+   if(t.state==='PROPOSED'){
+    button(card,'核准',()=>change('approve'))
+    button(card,'拒絕',()=>change('reject'))
+   }
+   if(['PROPOSED','APPROVED'].includes(t.state))button(card,'修訂',()=>{
+    const value=prompt('修改後須重新核准',t.value)
+    if(value)return change('edit',{value})
+   })
+   if(t.kind==='skill'&&t.state==='APPROVED')button(card,'回退前版',()=>change('rollback'))
+   button(card,'忘記',()=>change('forget'))
+  }
+  if(offset)button(list,'上一頁',()=>load(offset-50))
+  if(r.next)button(list,'下一頁',()=>load(r.next))
+ }
+ scope.onchange=()=>{repo.hidden=scope.value!=='project';run(()=>load())}
+ button(tools,'查詢',()=>load())
+ button(tools,'新增候選',async()=>{
+  const subject=prompt('主題'),value=subject&&prompt('內容')
+  if(!value)return
+  await call('propose',{subject,value,kind:kind.value});query.value='';await load()
+ })
+ button(tools,'取用預覽',()=>load(0,'recall'))
+ button(tools,'匯出核准項目',async()=>{
+  const result=await call('export')
+  if(result.next)throw Error()
+  if(confirm('儲存 '+result.total+' 筆私人資料到本機？'))download('記憶.json',JSON.stringify(result))
+ })
+ const input=node(tools,'input','');input.type='file';input.accept='.json';input.hidden=true
+ button(tools,'預覽匯入',async()=>input.click())
+ input.onchange=()=>run(async()=>{
+  const f=input.files[0];input.value=''
+  if(!f||f.size>64000)throw Error()
+  const {items}=JSON.parse(await f.text()),preview=await call('preview_import',{items})
+  if(confirm(preview.items.map(x=>x.subject+' · '+x.decision).join('\n')+'\n只匯入為待審候選？')){
+   await call('import',{items,confirmed:true});await load()
+  }
+ })
+ modal.showModal();run(()=>load())
+}
+
 </script></html>

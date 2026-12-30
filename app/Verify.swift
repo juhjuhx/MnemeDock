@@ -89,7 +89,7 @@ extension Client {
         }
         view.callAsyncJavaScript("""
         const wait = async check=>{
-            for(let n=0;n<80;n++){if(check())return;await new Promise(done=>setTimeout(done,50))}
+            for(let n=0;n<180;n++){if(check())return;await new Promise(done=>setTimeout(done,50))}
             throw Error('timeout')
         }
         el('#key').value=token
@@ -133,11 +133,25 @@ extension Client {
         await resume()
         el('#orders [data-job]').click()
         await wait(()=>!busy && el('#detail').textContent.includes(id))
+        const savedCid=cid
+        el('#connections').click()
+        await wait(()=>el('#operatorConnections .op-info'))
+        el('#operatorConnections').close()
+        el('#pin').click()
+        await wait(()=>!busy && activeThread().pinned)
+        el('#profile').click()
+        await wait(()=>el('#profileDialog')?.textContent.includes('共 0 筆'))
+        el('#profileDialog').close()
+        el('#new').click()
+        await wait(()=>!busy && cid && cid!==savedCid)
+        if(file.files.length || q.value)throw Error('draft isolation')
+        el('[data-thread="'+savedCid+'"]').click()
+        await wait(()=>!busy && cid===savedCid && el('#orders [data-job]')?.dataset.job===id)
         return [cid,id,el('#orders').childElementCount]
         """, arguments:["token":token], in:nil, in:.page) { result in
             clicks.cancel()
             if case let .success(value) = result, let row=value as? [Any], row.count==3, row[2] as? Int == 1 {
-                print("Attachment cancel/text/image/remove/offline, 48 states, download bytes PASS")
+                print("Attachment cancel/text/image/remove/offline, 48 states, download bytes, connections, pin, memory, same job PASS")
                 print("Read back",row)
                 self.message = "PASS"
             } else { print("Web journey failed") }

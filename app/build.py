@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
 APP = ROOT / 'app'
 OUT = ROOT / 'dist'
-VERSION = '0.4.2'
+VERSION = '0.5.0'
 ID = 'io.github.juhjuhx.mnemedock.internalqa'
 TOOLS = {}
 SHA = subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip()
@@ -45,7 +45,7 @@ def mac(tmp, output, qa):
     res = contents / 'Resources'
     host = res / 'host'
     host.mkdir(parents=True)
-    for name in ('hub launch capabilities ledger policy dispatch continuity portal lab workspace').split():
+    for name in ('hub launch capabilities ledger policy dispatch continuity portal lab workspace operator_sources operator_probe operator_capabilities operator_origin operator_check operator_proof operator_skills operator_notes personal_memory').split():
         shutil.copy(ROOT / (name+'.py'),host)
     for name in ['index.html','app.webmanifest','dock.svg']:
         shutil.copy(ROOT/name,host)
@@ -68,7 +68,7 @@ def mac(tmp, output, qa):
                 icons/f'icon_{n}x{n}{suffix}.png',stdout=subprocess.DEVNULL)
     run('iconutil','-c','icns',icons,'-o',res/'dock.icns')
     with (contents/'Info.plist').open('wb') as f:
-        plistlib.dump(dict(CFBundleIconFile='dock',CFBundleIdentifier=ID if qa else 'io.github.juhjuhx.mnemedock.daily',CFBundleVersion='6',CFBundleShortVersionString=VERSION,
+        plistlib.dump(dict(CFBundleIconFile='dock',CFBundleIdentifier=ID if qa else 'io.github.juhjuhx.mnemedock.daily',CFBundleVersion='7',CFBundleShortVersionString=VERSION,
             CFBundlePackageType='APPL',CFBundleExecutable='MnemeDock',CFBundleName='MnemeDock',
             NSLocalNetworkUsageDescription='讓已掃碼的手機在同一個私人網路讀取工作台與提交草稿。',
             NSBonjourServices=['_mnemedock._tcp'],

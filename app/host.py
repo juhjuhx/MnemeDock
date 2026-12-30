@@ -19,7 +19,7 @@ def offline(event, args):
 def main(action):
     os.umask(0o077)
     folder = Path(os.environ['DOCK_HOME'])
-    os.environ.update(DOCK_APP='1', DOCK_AGENT='offline', DOCK_API_BASE='http://127.0.0.1:1/v1')
+    os.environ.update(DOCK_APP='1', DOCK_OPERATOR_ADMIN='yes', DOCK_AGENT='offline', DOCK_API_BASE='http://127.0.0.1:1/v1')
     port = launch.port_number()
     state, version, instance = launch.probe(folder, port)
     if state == 'offline':
