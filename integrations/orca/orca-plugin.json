@@ -1,0 +1,22 @@
+{
+  "manifestVersion": 2,
+  "execution": "declarative",
+  "id": "mnemedock",
+  "name": "MnemeDock",
+  "version": "0.5.1",
+  "engines": {
+    "orca": ">=1.4.276"
+  },
+  "contributes": {
+    "mcpServers": [
+      {
+        "name": "mnemedock",
+        "command": "python3",
+        "args": [
+          "-I",
+          "@ROOT@/dock_bridge.py"
+        ]
+      }
+    ]
+  }
+}

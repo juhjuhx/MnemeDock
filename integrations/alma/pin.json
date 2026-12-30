@@ -1,0 +1,5 @@
+{
+  "host": "alma",
+  "upstream": "https://github.com/yetone/alma-plugins",
+  "revision": "418f3d2fabca1962d4ad070031e2374a3840f7b8"
+}

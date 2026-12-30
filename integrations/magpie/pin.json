@@ -1,0 +1,5 @@
+{
+  "host": "magpie",
+  "upstream": "https://github.com/yetone/magpie",
+  "revision": "3ff573d536d9d96264b60c387fc093bf5194b546"
+}

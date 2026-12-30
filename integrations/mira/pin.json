@@ -1,0 +1,5 @@
+{
+  "host": "mira",
+  "upstream": "https://github.com/runmira/mira",
+  "revision": "703056b7469631beebde3018ff0dba9593bc0e95"
+}

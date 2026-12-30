@@ -1,0 +1,121 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import zipfile
+from unittest.mock import patch
+
+import continuity
+import dispatch
+import dock_registry as registry
+import hub
+from tools.plugin_pack import build
+
+
+@unittest.skipUnless(os.name=='posix','POSIX host grant')
+class PluginTest(unittest.TestCase):
+    def setUp(self):
+        folder=tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root=Path(folder.name)
+        env=patch.dict(os.environ,DOCK_HOME=folder.name,DOCK_OPERATOR_ADMIN='yes',
+                       DOCK_REPO='example/demo',DOCK_READ_ONLY='no')
+        env.start()
+        self.addCleanup(env.stop)
+        self.server=hub.ThreadingHTTPServer(('127.0.0.1',0),hub.UI)
+        self.server.authority='127.0.0.1:'+str(self.server.server_port)
+        self.server.key=os.urandom(20)
+        threading.Thread(target=self.server.serve_forever,daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        with hub.ledger() as db:
+            self.cid=continuity.create(db,'fixture','c'*32)
+            self.host=registry.registry(db)
+            for key in registry.wire.HOSTS:
+                registry.bind(db,key,'example/demo','b'*40,self.cid)
+
+    def change(self,key,action,**data):
+        with hub.ledger() as db:
+            obj=dict(id=key,action=action,peer=self.host,workspace='example/demo',
+                     port=None,revision=registry.read(db,key)['revision'])
+            obj.update(data)
+            return registry.manage(db,obj)['status']
+
+    def call(self,name,**args):
+        msg=dict(jsonrpc='2.0',id=1,method='tools/call',params=dict(name='dock_'+name,arguments=args))
+        p=subprocess.run([sys.executable,'-I',str(self.path/'dock_bridge.py')],
+            input=json.dumps(msg)+'\n',capture_output=True,text=True,timeout=9,check=True,
+            env=dict(DOCK_HOME=str(self.root),DOCK_BRIDGE_TEST_PORT=str(self.server.server_port)))
+        self.assertFalse(p.stderr)
+        out=json.loads(p.stdout)
+        return json.loads(out['result']['content'][0]['text']) if 'result' in out else out['error']
+
+    def test_permissions(self):
+        self.assertEqual(self.change('orca','probe',peer='a'*32),'主機不符')
+        self.assertIn('無連接埠',self.change('orca','probe',port=80))
+        self.assertIn('僅允許',self.change('magpie','probe',port=1))
+        self.assertIn('先測試',self.change('orca','apply'))
+        self.assertIn('不符',self.change('orca','probe',workspace='other/project'))
+        with patch.dict(os.environ,DOCK_READ_ONLY='yes'):
+            self.assertEqual(self.change('orca','probe'),'READ_ONLY')
+
+    def test_archive(self):
+        archives=Path(os.environ.get("TEST_ARCHIVES",self.root))
+        if archives==self.root:
+            build(self.root)
+        for key in os.getenv('TEST_PLUGIN',','.join(registry.wire.HOSTS)).split(','):
+            self.path=self.root/key
+            with zipfile.ZipFile(archives/(key+'.zip')) as z:
+                z.extractall(self.path)
+            subprocess.run([sys.executable,'-I',str(self.path/'install.py')],check=True)
+            self.assertEqual(self.call('capabilities')['code'],-32603)
+            options={}
+            if key=='magpie':
+                options['port']=registry.sources._port()
+            with patch.object(registry.sources,'_request',return_value=(200,dict(data=[]))):
+                self.assertIn('待套用',self.change(key,'probe',**options))
+                self.assertIn('已套用',self.change(key,'apply',**options))
+            self.assertEqual(self.call('capabilities')['version'],1)
+            op=os.urandom(16).hex()
+            draft=self.call('submit_draft',goal='fixture',operation=op)
+            self.assertEqual(draft['state'],'DRAFT')
+            self.assertEqual(draft,self.call('submit_draft',goal='fixture',operation=op))
+            self.assertEqual(self.call('submit_draft',goal='other',operation=op)['status'],'CONFLICT')
+            self.assertEqual(len(self.call('list_jobs')['items']),1)
+            job=draft['id']
+            self.assertEqual(self.call('inspect_job',id=job)['phase'],'DRAFT')
+            hub.request_work(job)
+            with hub.ledger() as db:
+                ticket,code=dispatch.gate(db,job,{})
+            calls=[]
+            def run():
+                with hub.ledger() as db:
+                    if dispatch.consume(db,job,ticket,{}):
+                        calls.append(job)
+            run()
+            self.assertEqual(calls,[])
+            with hub.ledger() as db:
+                dispatch.decide(db,job,ticket,code)
+            run()
+            self.assertEqual(self.call('get_receipt',id=job)['phase'],'UNKNOWN_EXTERNAL_STATE')
+            with hub.ledger() as db:
+                db.execute("UPDATE jobs SET state='COMPLETED', receipt=? WHERE id=?",
+                           (json.dumps(dict(exit_code=0,private='do-not-return')),job))
+            for _ in range(2):
+                run()
+                view=self.call('get_receipt',id=job)
+                self.assertEqual(view['exit_code'],0)
+                self.assertNotIn('do-not-return',str(view))
+            self.assertEqual(calls,[job])
+            self.change(key,'disable')
+            self.assertIn('code',self.call('capabilities'))
+            with patch.object(registry.sources,'_request',return_value=(200,dict(data=[]))):
+                self.change(key,'restore')
+            self.assertEqual(self.call('capabilities')['version'],1)
+            self.change(key,'revoke')
+            self.assertIn('code',self.call('capabilities'))
+            print(key,'stdio before/approved/duplicate/reconnect = 0/1/0/0')

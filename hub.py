@@ -793,6 +793,9 @@ class UI(BaseHTTPRequestHandler):
 
     def do_POST(self):
         authority=getattr(self.server,'authority','127.0.0.1:8435')
+        if self.path == '/bridge/v1':
+            import dock_registry
+            return dock_registry.http(self,authority,ledger,_insert_draft)
         if (self.path != '/api' or self.headers.get('Host') != authority
             or self.headers.get('Origin') != 'http://'+authority
             or not secrets.compare_digest(self.headers.get('Authorization','').encode(),self.server.key)):
@@ -809,6 +812,10 @@ class UI(BaseHTTPRequestHandler):
                         return self.send_error(403)
             cid=obj.get('conversation')
             readonly=os.getenv('DOCK_READ_ONLY')=='yes'
+            if op=='plugins' and obj.get('host'):
+                import dock_registry
+                with ledger() as db:
+                    return self.send(pack(dock_registry.manage(db,obj)))
             if op in ('sources','executors','edit_thread','context_preview','profile_memory'):
                 if not obj.get('host'):
                     return self.send_error(403)

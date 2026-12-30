@@ -1,0 +1,77 @@
+name: Plugin candidates
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v0.5.1*']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          python3 tools/plugin_pack.py out
+          echo "$SOURCE" > out/SOURCE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: plugins-${{ env.SOURCE }}
+          path: out/
+          retention-days: 21
+  replay:
+    needs: bundle
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [paseo, orca, alma, magpie, mira]
+    env:
+      TEST_PLUGIN: ${{ matrix.host }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: plugins-${{ env.SOURCE }}
+          path: out
+      - name: Reinstall downloaded stdio package against disposable ledger
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(cat out/SOURCE)" = "$SOURCE"
+          (cd out && sha256sum -c SHA256SUMS)
+          TEST_ARCHIVES="$PWD/out" python3 -m unittest test_dock_registry test_dock_schema
+          unzip -q "out/$TEST_PLUGIN.zip" -d "$RUNNER_TEMP/plugin"
+          cd "$RUNNER_TEMP/plugin"
+          python3 -I install.py
+          mkdir "$RUNNER_TEMP/blank"
+          export HOME="$RUNNER_TEMP/blank"
+          case "$TEST_PLUGIN" in
+            mira)
+              cd "$HOME"
+              curl -fsSL https://github.com/runmira/mira/releases/download/v0.6.2/mira-linux-x86_64.tar.gz -o mira.tar.gz
+              echo '489c7bd0f44f684be85097da0cc9f9dcf9972c6a4fc070f563574a0cd08d2fb7  mira.tar.gz' | sha256sum -c -
+              tar xf mira.tar.gz
+              ./mira mcp add mnemedock -- python3 -I "$RUNNER_TEMP/plugin/dock_bridge.py"
+              ./mira mcp get mnemedock | grep 'dock_submit_draft'
+              ./mira mcp remove mnemedock ;;
+            orca)
+              curl -fsSL https://raw.githubusercontent.com/stablyai/orca/6ef3852a2ecec25b48e157be2bd043b44e07cff4/docs/schemas/plugins/orca-plugin.v2.schema.json -o schema.json
+              python3 -m pip install jsonschema
+              python3 -c 'import json,jsonschema;jsonschema.validate(json.load(open("orca-plugin.json")),json.load(open("schema.json")))' ;;
+            paseo)
+              echo '{"private":true}' > package.json
+              npm install --prefix "$PWD" --legacy-peer-deps --ignore-scripts --no-audit @getpaseo/plugin@0.23.2 react-native@0.81.5 @types/react@19.3.4 @types/node@22.20.8 zod@4.6.7 typescript@5.9.3
+              node_modules/.bin/tsc --module esnext --moduleResolution bundler --jsx react-jsx --noEmit --skipLibCheck --strict index.*ts* ;;
+            alma) node --check main.js ;;
+            magpie) python3 -m json.tool .mcp.json ;;
+          esac

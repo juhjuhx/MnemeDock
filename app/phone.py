@@ -106,6 +106,7 @@ class Pairing:
     def revoke(self):
         with self.lock:
             self.deadline = 0
+            self.code = ""
             self.file.unlink(missing_ok=True)
 
     def handle(self,path,token,obj,link=None):
@@ -231,6 +232,7 @@ def control(state):
             with state.lock:
                 if cmd==b'cancel\n':
                     state.deadline = 0
+                    state.code = ""
                 invite = cmd==b'invite\n'
                 direct = state.direct() or invite or time.monotonic()<state.deadline
             link = active_link() if direct else None

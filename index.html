@@ -211,6 +211,16 @@ dialog.op-console {
   --op-error:#f4a79b;--op-focus:#8cb8ff}
 }
 
+
+.plugin-grid{display:grid;grid-template-columns:repeat(2,minmax(280px,1fr));gap:12px}
+.plugin-grid article{padding:16px;border:1px solid currentColor;border-radius:14px;min-width:0;overflow-wrap:anywhere}
+.plugin-grid button,.plugin-grid summary,.plugin-grid input{min-height:44px;cursor:pointer}
+.plugin-grid input{width:100%;min-width:0;cursor:text}
+.plugin-grid summary{line-height:44px}
+.plugin-grid article>div:last-child{display:flex;gap:6px;flex-wrap:wrap}
+.plugin-grid :focus-visible{outline:2px solid currentColor}
+@media(max-width:760px){.plugin-grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.plugin-grid *{transition:none;animation:none}}
 </style>
 <aside><header><img src="/dock.svg" alt=""><b>MnemeDock</b><button id="dismiss">返回</button></header>
 <button id="new">＋ 新對話</button><nav></nav><small id="state" role="status">尚未連線</small><div id="repos"></div><div class="shortcuts"><button id="connections">連線</button><button id="fold" aria-expanded="true">證據欄</button><button id="workers">執行器</button><button id="profile" hidden>個人記憶</button></div>
@@ -1297,6 +1307,49 @@ window.addEventListener('operatorchange',event=>{
 ;
 /* Owner credentials and endpoint configuration never cross this UI boundary. */
 ;(() => {
+async function hostCards(rows, api, readonly) {
+  const grid = rows; if (!grid) return
+  grid.replaceChildren()
+  let live = document.getElementById("host-live")
+  if (!live) { live = document.createElement("div"); live.id = "host-live"; live.setAttribute("aria-live", "polite"); grid.before(live) }
+  let busy = false
+  const { admin, items } = await api("plugins", { action: "list" })
+  const off = readonly || !admin
+  const L = { probe: "測試", apply: "套用", disable: "停用", restore: "回復", revoke: "撤銷" }
+  const write = a => a !== "probe"
+  const F = (id, lab, el) => { const f = document.createElement("div"); const l = document.createElement("label"); l.htmlFor = id; l.textContent = lab; el.id = id; f.appendChild(l); f.appendChild(el); return f }
+  for (const it of items.slice(0, 5)) {
+    const art = document.createElement("article"); art.tabIndex = -1; art.dataset.id = it.id
+    const h = document.createElement("h2"); h.textContent = it.name; art.appendChild(h)
+    add(art,'div',it.role+' · '+(it.port?'127.0.0.1:'+it.port:'stdio · 無埠'),'op-meta')
+    add(art,'p',(it.enabled?'● ':'○ ')+it.status)
+    add(art,'small',[it.version,it.checked].filter(Boolean).join(' · '))
+    const d = document.createElement("details"); const s = document.createElement("summary"); s.textContent = "設定"; d.appendChild(s)
+    const pid = it.id + "-"
+    const hostIn = document.createElement("input"); hostIn.maxLength = 32; hostIn.pattern = "[0-9a-f]{32}"; hostIn.placeholder = "32hex"; hostIn.value = it.host || ""; d.appendChild(F(pid + "host", "主機", hostIn))
+    const wsIn = document.createElement("input"); wsIn.placeholder = "owner/repo"; wsIn.value = it.workspace || ""; d.appendChild(F(pid + "ws", "工作區", wsIn))
+    add(d,"p","先安裝對應插件，再由主機綁定已登記的工作區。")
+    let pIn
+    if (it.protocol === "http") { pIn = document.createElement("input"); pIn.type = "number"; pIn.value = it.port || ""; d.appendChild(F(pid + "port", "埠", pIn)) } else { const t = document.createElement("div"); t.textContent = "stdio"; d.appendChild(t) }
+    const bar = document.createElement("div"); const btns = []
+    const run = async (a) => {
+      if (busy) return
+      if (write(a) && !confirm(`確定要${L[a]}「${it.name}」？`)) return
+      busy = true; btns.forEach(b => b.disabled = true)
+      try {
+        const res = await api("plugins", { action: a, id: it.id, revision: it.revision, workspace: wsIn.value, port: it.protocol === "http" ? (Number(pIn.value) || null) : null, peer: hostIn.value })
+        live.textContent = String(res.status || "")
+        if (!rows.isConnected || !["已套用","已撤銷","已停用","本機授權有效"].some(x=>res.status.startsWith(x))) return
+        await hostCards(rows, api, readonly)
+        const n = grid.querySelector(`article[data-id="${it.id}"]`)
+        if (n) n.focus()
+      } catch {live.textContent="連線中斷，請查詢狀態，未自動重送"} finally { busy = false; btns.forEach(b => b.disabled = off) }
+    }
+    for (const a of Object.keys(L)) { const b = document.createElement("button"); b.textContent = L[a]; b.disabled = off; b.onclick = () => run(a); btns.push(b); bar.appendChild(b) }
+    art.appendChild(d); art.appendChild(bar); grid.appendChild(art)
+  }
+}
+
  const roles={chat:'聊天',review:'審查',build:'施工'}
  const states={OK:'已完成',UNCHECKED:'尚未核對',STALE:'已過期',UNAVAILABLE:'無法使用',
   INSTALLED:'已安裝，尚未驗證登入',NOT_INSTALLED:'未安裝',NOT_CONFIGURED:'未設定',
@@ -1356,7 +1409,7 @@ window.addEventListener('operatorchange',event=>{
    tools.replaceChildren()
    if(!picker){
     const tabs=add(tools,'div','','op-group')
-    for(const [id,name] of [['connections','模型來源'],['executors','執行器']]){
+    for(const [id,name] of [['connections','模型來源'],['executors','執行器'],['plugins','宿主插件']]){
      const b=button(tabs,name,()=>{
       if(locked||id===tab)return
       tab=id;query='';offset=0;controls();load()
@@ -1365,6 +1418,7 @@ window.addEventListener('operatorchange',event=>{
      if(tab===id)b.focus()
     }
    }
+   if(tab==='plugins'){add(tools,'p','測試只核對本機授權及 Magpie 目錄，不送出對話。','op-meta');return}
    if(tab==='executors'){
     add(tools,'p','偵測只核對工具與版本，不執行任務或登入。選擇只影響新草稿。','op-meta')
     button(tools,'重新偵測',()=>load())
@@ -1540,6 +1594,12 @@ window.addEventListener('operatorchange',event=>{
    rows.replaceChildren();page.replaceChildren()
    say(action==='probe'?'測試中，請勿重送…':'讀取中…')
    try{
+    if(tab==='plugins'){
+     const grid=add(rows,'div','','plugin-grid')
+     await hostCards(grid,api,readonly)
+     if(ticket===epoch)say(readonly?'唯讀':'')
+     return
+    }
     const data=await api(worker?'executors':'sources',{action,...(worker?{}:{mode,query,offset,source}),...args})
     if(ticket!==epoch||!modal.open)return
     if(data.status!=='OK'){

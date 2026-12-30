@@ -1,0 +1,29 @@
+{
+  "id": "mnemedock",
+  "name": "MnemeDock",
+  "version": "0.5.1",
+  "description": "MnemeDock MCP",
+  "author": {
+    "name": "MnemeDock"
+  },
+  "main": "main.js",
+  "engines": {
+    "alma": "^0.1.0"
+  },
+  "type": "tool",
+  "permissions": [
+    "notifications"
+  ],
+  "activationEvents": [
+    "onStartup"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "id": "mnemedock.guide",
+        "title": "MnemeDock \u5de5\u55ae",
+        "category": "MnemeDock"
+      }
+    ]
+  }
+}
