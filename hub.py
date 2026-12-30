@@ -550,6 +550,8 @@ def ask(topic, token, question, grant_id=None, selected=None, emit=None,
             return {'status':'CONFLICT'}
         if revision is not None and pref.get('revision')!=revision:
             return {'status':'CONFLICT'}
+        if cid and revision is not None and requested!=(pref.get('model') or operator_sources.roles(db)['chat']):
+            return {'status':'CONFLICT'}
         if pref.get('model') and requested!=pref['model']:
             return {'status':'CONFLICT'}
         if requested and mode!='generate' and (requested not in operator_sources.allowed() or not operator_sources.usable(db,requested)):

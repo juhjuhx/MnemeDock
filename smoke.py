@@ -22,6 +22,8 @@ class Model(http.server.BaseHTTPRequestHandler):
         self.send_header('Content-Type','application/json')
         self.end_headers()
         ids=['demo','alpha/write','not-approved']
+        if '--http-only' in sys.argv:
+            ids.append('kilo/nvidia/nemotron-3.5-super-vl:free')
         if not any(x.get('model')=='stale-alias' for x in seen):
             ids.append('stale-alias')
         self.wfile.write(json.dumps(dict(data=[dict(id=m) for m in ids])).encode())
@@ -107,6 +109,9 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             args=dict(conversation=cid,host=host,id='3'*32,question='route',revision=1)
             assert api('ask',**args,expected_route='demo').get('status')=='CONFLICT'
             assert api('ask',**args)['requested']=='alpha/write'
+            assert api('edit_thread',host=host,conversation=cid,changes={'model':None},revision=1)['status']=='OK'
+            assert api('ask',**dict(args,id='5'*32,revision=2,model='alpha/write',
+                                     expected_route='alpha/write'))['status']=='CONFLICT'
             assert len(seen)==3 and seen[-1]['model']=='alpha/write'
             check=dict(conversation=cid,host=host,operation='4'*32,confirmed=True)
             for bad in (dict(confirmed=False),dict(host=''),dict(host='wrong')):
@@ -422,6 +427,23 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             owner.wait_for_selector('#out article:has-text("延遲回傳")')
             assert not owner.input_value('#message') and len(seen)==count+2
             print('Switch mid-stream, same receipt, no replay PASS')
+            other=browser.new_page()
+            login(other)
+            other.click('[data-thread="'+first+'"]')
+            other.wait_for_function("() => !busy && activeThread()?.model==='alpha/write'")
+            other.on('dialog',lambda dialog:dialog.dismiss())
+            other.select_option('#model','')
+            other.wait_for_function("() => !busy && !activeThread().model")
+            owner.click('#resume')
+            owner.wait_for_function("() => !busy && !activeThread().model")
+            assert owner.input_value('#model')=='' and owner.evaluate('currentChatRoute()')=='demo'
+            assert len(seen)==count+2
+            owner.fill('#message','新來源')
+            owner.click('form button')
+            owner.wait_for_function('() => !busy')
+            assert len(seen)==count+3 and seen[-1]['model']=='demo'
+            other.close()
+            print('Cross-device default reset and next route PASS')
             browser.close()
             print('Mobile smoke passed')
     finally:

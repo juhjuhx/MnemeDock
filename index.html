@@ -705,7 +705,7 @@ async function resume(){
  el('#topics').replaceChildren()
  for(const t of threads)node(el('#topics'),'option',t.name+' · '+t.id.slice(0,6)).value=t.name
  const current=activeThread()
- if(current?.model)showRoute(current.model)
+ if(current){transfer=null;showRoute(current.model)}
  if(current)topic.value=current.name
  else if(cid)choose('')
  const page=cid?await pageOf('history',cid):{items:[]}
@@ -1291,7 +1291,7 @@ for(const [id,panel] of [['pick','models'],['connections','connections'],['worke
 window.addEventListener('operatorchange',event=>{
  if(!host||busy)return
  if(event.detail.action==='select')el('#builder').value=''
- models().then(()=>{if(activeThread()?.model)showRoute(activeThread().model)}).catch(offline)
+ models().then(()=>{if(activeThread())showRoute(activeThread().model)}).catch(offline)
 })
 
 ;

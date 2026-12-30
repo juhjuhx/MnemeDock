@@ -69,8 +69,64 @@ class Isolated(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hub.repeat_draft(self.cid,key)
 
+    @patch.dict(os.environ, DOCK_OPERATOR_MODELS=check.MODEL)
+    @patch('operator_check.preflight',return_value='/fixture')
+    @patch('operator_check.invoke')
+    def test_model_disabled_during_approval(self,invoke,preflight):
+        key=check.submit(hub,self.cid,'e'*32)['id']
+        def approve(*args):
+            with hub.ledger() as db:
+                result=hub.operator_sources.handle(db,dict(action='disable',confirmed=True,
+                                                         model=check.MODEL,revision=0))
+                self.assertEqual(result['status'],'OK')
+            return True
+        with self.assertRaises(ValueError):
+            check.run_approved(hub,key,approve)
+        with self.assertRaises(ValueError):
+            check.submit(hub,self.cid,'f'*32)
+        invoke.assert_not_called()
+        with hub.ledger() as db:
+            self.assertEqual(hub.dispatch.inspect(db,key)['job']['state'],'DRAFT')
+
     def test_disabled(self):
         with hub.ledger() as db:
             operator_probe.handle(db,dict(action='disable',confirmed=True,worker='opencode'),[])
         with self.assertRaises(ValueError):
             check.submit(hub,self.cid,'c'*32)
+
+
+class Relay(unittest.TestCase):
+    def test_only_fixed_synthetic_prompt_reaches_gateway_once(self):
+        from http.client import HTTPConnection
+        from types import SimpleNamespace
+        from urllib.parse import urlsplit
+
+        def cli(_argv, **kw):
+            config=json.loads(kw['env']['OPENCODE_CONFIG_CONTENT'])
+            options=config['provider']['magpie']['options']
+            url=urlsplit(options['baseURL'])
+            self.assertEqual(url.hostname,'127.0.0.1')
+            for code in (200,409):
+                conn=HTTPConnection(url.hostname,url.port,timeout=4)
+                try:
+                    data=json.dumps(dict(model=check.MODEL,stream=True,messages=['private-marker'],tools=['x']))
+                    conn.request('POST','/v1/chat/completions',data,{'Authorization':'Bearer '+options['apiKey']})
+                    with conn.getresponse() as response:
+                        self.assertEqual(response.status,code)
+                        response.read()
+                finally:
+                    conn.close()
+            stdout=b'\n'.join(json.dumps(dict(type=k,sessionID='ses_abcdefgh',part=v)).encode()
+                        for k,v in [('step_start',{}),('text',dict(text='DOCK_ACK')),('step_finish',dict(reason='stop'))])
+            return SimpleNamespace(returncode=0,stdout=stdout)
+
+        with patch('operator_check.http.client.HTTPConnection') as gateway,patch('operator_check.subprocess.run',cli):
+            response=gateway.return_value.getresponse.return_value.__enter__.return_value
+            response.status=200
+            response.__iter__.return_value=[b'data: '+json.dumps(dict(model=check.MODEL)).encode()+b'\n',b'data: [DONE]\n']
+            result=check.invoke('/fixture')
+            self.assertEqual(result['status'],'VERIFIED')
+            gateway.return_value.request.assert_called_once()
+            sent=json.loads(gateway.return_value.request.call_args.args[2])
+            self.assertEqual(sent['messages'],[dict(role='user',content=check.PROMPT)])
+            self.assertNotIn('tools',sent)

@@ -9,9 +9,11 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 
 import dispatch
 import operator_probe
+import operator_sources
 from operator_proof import validated_session
 
 MODEL='kilo/nvidia/nemotron-3.5-super-vl:free'
@@ -43,6 +45,10 @@ def preflight():
 
 class Once(BaseHTTPRequestHandler):
     """Only one inference request per operation, regardless of CLI retries."""
+    def setup(self):
+        self.request.settimeout(5)
+        super().setup()
+
     def log_message(self,*args):
         pass
 
@@ -74,7 +80,10 @@ class Once(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header('Content-Type','text/event-stream')
                 self.end_headers()
+                deadline=time.monotonic()+75
                 for line in response:
+                    if time.monotonic()>deadline:
+                        return
                     if line.startswith(b'data:') and line[5:].strip()!=b'[DONE]':
                         reported=json.loads(line[5:]).get('model')
                         if reported:
@@ -101,7 +110,13 @@ def invoke(binary):
         env=dict(HOME=home,TMPDIR=home,PATH=os.defpath+':/opt/homebrew/bin',LANG='en_US.UTF-8',
                  OPENCODE_CONFIG_CONTENT=json.dumps(config),OPENCODE_DISABLE_AUTOUPDATE='1',
                  OPENCODE_DISABLE_DEFAULT_PLUGINS='1',OPENCODE_DISABLE_CLAUDE_CODE='1')
-        thread=threading.Thread(target=server.serve_forever,daemon=True)
+        # Bound the parent wait even if a client stalls before completing its headers.
+        server.timeout=0.25
+        done=threading.Event()
+        def serve():
+            while not done.is_set():
+                server.handle_request()
+        thread=threading.Thread(target=serve,daemon=True)
         thread.start()
         session=code=None
         try:
@@ -113,9 +128,9 @@ def invoke(binary):
         except (OSError,subprocess.SubprocessError):
             pass
         finally:
-            server.shutdown()
-            thread.join()
-        ok=session and server.calls==1 and server.http==200 and server.models=={MODEL}
+            done.set()
+            thread.join(6)
+        ok=not thread.is_alive() and session and server.calls==1 and server.http==200 and server.models=={MODEL}
         return dict(adapter='opencode',status='VERIFIED' if ok else 'UNKNOWN',exit_code=code,
                     session=session,model=MODEL,model_match=server.models=={MODEL},http=server.http,
                     gateway_calls=server.calls,answer='DOCK_ACK' if ok else None)
@@ -132,7 +147,7 @@ def submit(hub,cid,operation):
         db.execute('BEGIN IMMEDIATE')
         hub.continuity.storage(db,cid)
         hub.continuity.validate(operation)
-        if not operator_probe.enabled(db,'opencode'):
+        if not operator_probe.enabled(db,'opencode') or not operator_sources.usable(db,MODEL):
             raise ValueError('已停用')
         return hub._insert_draft(db,envelope(cid,operation))
 
@@ -152,7 +167,8 @@ def run_approved(hub,key,approve):
         return row
     with hub.ledger() as db:
         db.execute('BEGIN IMMEDIATE')
-        if not operator_probe.enabled(db,'opencode') or not dispatch.intact(db,key):
+        if (not operator_probe.enabled(db,'opencode') or not operator_sources.usable(db,MODEL)
+                or not dispatch.intact(db,key)):
             raise ValueError
         if not db.execute("""UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE'
                           WHERE id=? AND state='DRAFT' AND receipt IS NULL""",(key,)).rowcount:

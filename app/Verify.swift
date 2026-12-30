@@ -89,7 +89,7 @@ extension Client {
         }
         view.callAsyncJavaScript("""
         const wait = async check=>{
-            for(let n=0;n<80;n++){if(check())return;await new Promise(done=>setTimeout(done,50))}
+            for(let n=0;n<180;n++){if(check())return;await new Promise(done=>setTimeout(done,50))}
             throw Error('timeout')
         }
         el('#key').value=token
