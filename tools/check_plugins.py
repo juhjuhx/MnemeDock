@@ -46,6 +46,9 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
                 if width==390:b.tap()
                 else:b.press('Enter')
             card.locator('summary').first.press('Enter')
+            for label in ['登記專案','綁定對話']:
+                field=card.get_by_label(label,exact=True)
+                assert field.evaluate("e=>getComputedStyle(e.closest('label')).textDecorationLine")=='none'
             action('核對版本')
             expect(card).to_contain_text('e'*40)
             page.screenshot(path=str(dest/f'bind-{width}.png'),mask=[page.locator('#key')],mask_color='#eef0ed')
