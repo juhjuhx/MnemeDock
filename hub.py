@@ -216,6 +216,7 @@ def reserve(key, direct=False, expected="DRAFT"):
             import dock_registry
             if (not direct or not dispatch.intact(db,key) or not dock_registry.can_launch(db,job)
                     or operator_sources.roles(db)['build']!=job['build_route']
+                    or not operator_sources.usable(db,job['build_route'])
                     or not operator_probe.enabled(db,'opencode')):
                 return False
         return db.execute("""UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE', receipt=?

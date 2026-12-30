@@ -97,20 +97,32 @@ class PluginTest(unittest.TestCase):
                 self.assertEqual(self.call('get_receipt',id=job)['phase'],'TURN_ENDED')
             self.assertEqual(counter.read_text(),'1\n')
             second=self.call('submit_draft',goal='race',operation='8'*32)['id']
-            checks=[]
-            def verify(_):
-                checks.append(1)
-                if len(checks)==2:
-                    self.change('orca','revoke')
-                return 'dock/test'
-            with patch.dict(os.environ,DOCK_BRIDGE_FREE_MODEL=route,PATH=str(self.root)), \
-                    patch.object(hub,'workspace',side_effect=verify), \
-                    patch('builtins.input',return_value=second),patch('builtins.print'):
-                with self.assertRaises(ValueError):
-                    hub.launch(second,direct=True)
-            self.assertEqual(len(checks),2)
-            self.assertEqual(hub.preview(second)['state'],'DRAFT')
-            self.assertEqual(counter.read_text(),'1\n')
+            for reason in ('disable_model','revoke'):
+                checks=[]
+                def verify(_):
+                    checks.append(1)
+                    if len(checks)==2:
+                        if reason=='revoke':
+                            self.change('orca','revoke')
+                        else:
+                            with hub.ledger() as db:
+                                state=registry.sources._read(db)
+                                state['disabled']=[route]
+                                registry.sources._save(db,state)
+                    return 'dock/test'
+                with patch.dict(os.environ,DOCK_BRIDGE_FREE_MODEL=route,PATH=str(self.root)), \
+                        patch.object(hub,'workspace',side_effect=verify), \
+                        patch('builtins.input',return_value=second),patch('builtins.print'):
+                    with self.assertRaises(ValueError):
+                        hub.launch(second,direct=True)
+                self.assertEqual(len(checks),2)
+                self.assertEqual(hub.preview(second)['state'],'DRAFT')
+                self.assertEqual(counter.read_text(),'1\n')
+
+                with hub.ledger() as db:
+                    state=registry.sources._read(db)
+                    state['disabled']=[]
+                    registry.sources._save(db,state)
 
     def test_archive(self):
         archives=Path(os.environ.get("TEST_ARCHIVES",self.root))
