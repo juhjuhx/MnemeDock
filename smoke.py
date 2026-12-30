@@ -21,7 +21,10 @@ class Model(http.server.BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type','application/json')
         self.end_headers()
-        self.wfile.write(b'{"data":[{"id":"demo"},{"id":"alpha/write"},{"id":"not-approved"}]}')
+        ids=['demo','alpha/write','not-approved']
+        if not any(x.get('model')=='stale-alias' for x in seen):
+            ids.append('stale-alias')
+        self.wfile.write(json.dumps(dict(data=[dict(id=m) for m in ids])).encode())
 
     def do_POST(self):
         seen.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
@@ -71,7 +74,8 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
     entry=['hub.py'] if '--http-only' in sys.argv else ['-c',fixture]
     p=subprocess.Popen([sys.executable,'-B',*entry],stdout=subprocess.PIPE,text=True,
                        env=dict(env,DOCK_DRAFT_WORKERS='codex',DOCK_TEST_PORT="0",HOME=d,DOCK_HOME=d,DOCK_API_BASE=base,WEB_SEARCH_ENABLED="1",
-                                DOCK_IMAGE_BASE=base,DOCK_ALLOW_IMAGES='yes',DOCK_IMAGE_MODEL='demo',MAGPIE_MODEL='demo',DOCK_MODELS='stale-alias',DOCK_OPERATOR_MODELS='alpha/write',DOCK_OPERATOR_ADMIN='yes'))
+                                DOCK_IMAGE_BASE=base,DOCK_ALLOW_IMAGES='yes',DOCK_IMAGE_MODEL='demo',MAGPIE_MODEL='demo',DOCK_MODELS='stale-alias',DOCK_OPERATOR_MODELS='alpha/write',DOCK_OPERATOR_ADMIN='yes',
+                                DOCK_CHECK_MODEL='kilo/nvidia/nemotron-3.5-super-vl:free'))
     try:
         address,_,token=p.stdout.readline().split()
         url=address.rstrip('/')
@@ -95,6 +99,25 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             assert len(api('history',topic='專案'))==2 and not api('history',topic='其他')
             job=api('draft',repo='owner/project',sha='c'*40,goal='check docs')
             assert api('jobs')[0]['id']==job['id']
+            host=api('identity')['host']
+            cid='2'*32
+            api('create',conversation=cid,name='route')
+            api('sources',host=host,action='refresh')
+            assert api('edit_thread',host=host,conversation=cid,changes={'model':'alpha/write'},revision=0)['status']=='OK'
+            args=dict(conversation=cid,host=host,id='3'*32,question='route',revision=1)
+            assert api('ask',**args,expected_route='demo').get('status')=='CONFLICT'
+            assert api('ask',**args)['requested']=='alpha/write'
+            assert len(seen)==3 and seen[-1]['model']=='alpha/write'
+            check=dict(conversation=cid,host=host,operation='4'*32,confirmed=True)
+            for bad in (dict(confirmed=False),dict(host=''),dict(host='wrong')):
+                try:
+                    api('check_draft',**dict(check,**bad))
+                    raise AssertionError('Unexpected diagnostic access')
+                except urllib.error.HTTPError as error:
+                    assert error.code==403
+            diagnostic=api('check_draft',**check)
+            assert diagnostic['state']=='DRAFT' and diagnostic==api('check_draft',**check)
+            assert len(seen)==3
             print('HTTP smoke passed')
             raise SystemExit(0)
         from playwright.sync_api import sync_playwright
@@ -300,6 +323,21 @@ with tempfile.TemporaryDirectory() as d, http.server.HTTPServer(('127.0.0.1',0),
             owner.click('#new')
             assert owner.input_value('#message')=='' and not owner.input_value('#upload')
             owner.fill('#topic','靈感收件匣')
+            owner.fill('#message','未傳草稿')
+            provisional=owner.evaluate('cid')
+            assert provisional and provisional!=first
+            owner.set_input_files('#upload',dict(name='draft.md',mimeType='text/markdown',buffer=b'draft'))
+            owner.click('[data-thread="'+first+'"]')
+            owner.wait_for_function('() => !busy')
+            assert not owner.input_value('#upload')
+            owner.click('[data-thread="'+provisional+'"]')
+            owner.wait_for_function('() => !busy')
+            assert owner.input_value('#message')=='未傳草稿'
+            owner.select_option('#model','alpha/write')
+            owner.wait_for_function("() => !busy && activeThread().model==='alpha/write'")
+            owner.reload()
+            login(owner)
+            assert owner.input_value('#model')=='alpha/write'
             owner.fill('#message','第二份草稿')
             owner.click('#pick')
             click(modal.locator('.op-entry').filter(has_text='alpha/write'),'選用')

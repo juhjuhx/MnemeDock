@@ -214,3 +214,15 @@ class CatalogTest(unittest.TestCase):
                 hub.verify_skills(job,'different')
             with self.assertRaises(ValueError):
                 hub.verify_skills(job,'fixture',armed=True)
+
+    def test_unrestricted_cli_cannot_consume_preview(self):
+        import hub,continuity
+        (self.root/'.git').mkdir()
+        with patch.dict(os.environ,DOCK_OPERATOR_ADMIN='yes',DOCK_SKILL_CATALOG='yes'):
+            with hub.ledger() as db:
+                cid=continuity.create(db,'skills','a'*32)
+            job=hub.prepare('qa/local','2'*40,'inspect',cid,'b'*32,skills=self.picks)
+            with patch('hub.command') as command, self.assertRaisesRegex(ValueError,'Skill preview only'):
+                hub.launch(job['id'],direct=True)
+            command.assert_not_called()
+            self.assertEqual(hub.preview(job['id'])['state'],'DRAFT')

@@ -234,7 +234,7 @@ dialog.op-console {
 <input type="file" id="upload" hidden accept=".txt,.md,.csv,.json,.srt,image/jpeg,image/png"><button id="attach">附件</button><button id="remove" hidden></button><button id="search">查資料</button><button id="list">整理待辦</button><button id="edit">企劃本</button></div>
 <div id="builderRow" hidden>
 <label>請求執行器 <select id="builder" aria-label="請求執行器"><option value="">主機預設</option></select></label>
-<label id="skillChoice" hidden>文字技能 <select id="skill" aria-label="文字技能"></select></label>
+<label id="skillChoice" hidden>文字技能（僅預覽，不能派工） <select id="skill" aria-label="文字技能"></select></label>
 <small id="builderCost" role="status">儲存草稿不執行，須由主機批准。</small>
 </div>
 <form><input id="repo" placeholder="owner/repo" aria-label="儲存庫"><input id="pr" type="number" min="1" placeholder="PR 編號" aria-label="PR">
@@ -276,10 +276,10 @@ function resetRail(){
  el('#scope').textContent='尚未選擇對話'
  el('#events summary').textContent='事件紀錄'
 }
-function choose(id){
- if(id!==cid){
+function choose(id,promote=false){
+ if(!promote){
   transfer=null;if(cid)el('#skill').value=''
-  if(cid){file.value='';file.onchange();showRoute(null)}
+  file.value='';file.onchange();showRoute(null)
  }
  resetRail()
  selectedRepo=selectedBase=''
@@ -321,7 +321,7 @@ async function ensureConversation(){
  const repo=selectedRepo,base=selectedBase
  const id=uuid(),r=await api('create',{conversation:id,name:topic.value.trim()})
  if(r.id!==id)throw Error()
- choose(id);stash();selectedRepo=repo;selectedBase=base;fresh=false
+ choose(id,true);stash();selectedRepo=repo;selectedBase=base;fresh=false
  }
  return cid
 }
@@ -414,7 +414,15 @@ async function models(){
 
 el('#key').onkeydown=e=>{if(e.key==='Enter')perform(resume)}
 el('#new').onclick=()=>{
- if(!select(0))return;drawer(false);choose('');fresh=true;showRoute(null);drawThreads();topic.value='新對話 '+new Date().toLocaleString('zh-TW',{hour12:false});topic.focus();topic.select()
+ if(readonly||!select(0))return
+ drawer(false);choose('');fresh=true;drawThreads()
+ topic.value='新對話 '+new Date().toLocaleString('zh-TW',{hour12:false})
+ if(host)perform(async()=>{
+  await ensureConversation()
+  threads=await api('conversations',{details:true});inArchive=false;el('#findThread').value=''
+  drawThreads()
+ }).then(()=>{topic.focus();topic.select()})
+ else {topic.focus();topic.select()}
 }
 el('#compare').onclick=()=>{q.value='請比較以下方案，列出成本、限制、證據和建議。\n';q.focus()}
 el('#inspect').onclick=()=>select(2)
@@ -496,7 +504,14 @@ let unlockNavigation,streamGate=null,actionNumber=0
 select(0)
 el('#lock').onclick=()=>{for(const k of Object.keys(sessionStorage))if(k.startsWith('unsent:'+host+':'))sessionStorage.removeItem(k);el('#key').value='';q.value='';saved=script.value;clear();location.reload()}
 for(const id of ['#repo','#pr'])el(id).oninput=clear
-topic.oninput=()=>{if(cid)q.value='';choose('');fresh=true;clear()}
+topic.oninput=()=>{if(!cid)fresh=true}
+let renamePending=Promise.resolve()
+topic.onchange=()=>{
+ const t=activeThread(),name=topic.value.trim()
+ if(!t||name===t.name)return
+ if(!name||readonly){topic.value=t.name;return}
+ renamePending=changeThread({name}).then(ok=>{if(!ok&&t.id===cid)topic.value=t.name}).catch(offline)
+}
 el('#key').oninput=()=>{threads=[];managed=false;transfer=null;drawThreads();showBuilders([]);disconnected=false;btn.disabled=false;fresh=false;operation='';clear();resetRail();el('#repos').replaceChildren();el('#state').textContent='尚未連線';el('#state').className='';el('#topics').replaceChildren();el('#model').replaceChildren(new Option('預設模型',''));el('#proof').replaceChildren();el('#repo').value=el('#sha').value='';if(host){q.value='';topic.value='日常';file.value='';file.onchange()}host='';cid='';pending=null;readonly=false;selectedRepo=selectedBase='';el('#recent').replaceChildren();el('#studio').hidden=true;script.value=saved=''}
 async function api(op,args={}){
  if(disconnected&&['create','draft','repeat_draft','decide','assess','withdraw','request_work','search','studio'].includes(op))throw Error()
@@ -817,6 +832,7 @@ el('#assess').onclick=()=> {
  })
 }
 async function sendTurn(payload,retry=false){
+ await renamePending
  if(disconnected||readonly)throw Error()
  if(!retry&&pending&&!pending.question){
  if(!confirm('主機查無前次記錄，可能已計費。以新 ID 傳送現在的內容？'))return
@@ -942,7 +958,7 @@ function renderJob(a,job,phase=job.state){
  node(a,'p',item.goal)
  jobLink(a,job)
  progress(a,job.id)
- if(!readonly&&['DRAFT','REQUESTED'].includes(job.state)){
+ if(!readonly&&!item.diagnostic&&['DRAFT','REQUESTED'].includes(job.state)){
  const requested=job.state==='REQUESTED'
  node(a,'button',requested?'撤回請求':'送到主機待辦').onclick=()=>perform(async()=>{
  const response=await api(requested?'withdraw':'request_work',{job_id:job.id})
@@ -989,6 +1005,7 @@ function jobLink(box,job){
 }
 const stages={DRAFT:'草稿 · 未批准',REQUESTED:'等待主機選單',WAITING:'待批准 · 核對單次碼',APPROVED:'已批准 · 等待主機消耗',EXPIRED:'已過期 · 請主機重新核對',CANCELLED:'已取消 · 核對後重新請求',UNKNOWN_EXTERNAL_STATE:'執行不明 · 查主機，勿重派',FAILED:'失敗 · 檢查回執',RUNNING:'正在執行 · 稍後重新讀取',TURN_ENDED:'回合結束 · 核對差異',REVIEW_PENDING:'已完成 · 待回審',COMPLETED:'已完成'}
 function repeatOption(box,id,item){
+ if(item.diagnostic)return
  const panel=node(box,'div','')
  panel.className='repeat'
  node(panel,'small','另開只複製任務內容，須重新申請批准。同一原單只衍生一張草稿。')
@@ -1083,7 +1100,7 @@ async function inspectOrder(id,expected=undefined){
  meta.open=['DRAFT','REQUESTED'].includes(job.state)
  node(meta,'summary','目的、權限與完整單號')
  const dl=node(meta,'dl','')
- for(const [k,v] of Object.entries({'目的專案':item.repo,'Revision':item.base,'執行器':item.worker,'施工模型':item.build_route||'主機核對','技能':item.selected_skill_refs?.map(x=>x.skill_id+' '+x.version).join('、')||'未選擇','外送範圍':info.spec?.scope||'依主機核准路由與工作區權限','預算':info.spec?.budget??'未回報 · 主機須先核對','對話 ID':item.conversation||'舊版未記錄','單號':id,'操作 ID':item.operation||'舊版未記錄'})){
+ for(const [k,v] of Object.entries({'目的專案':item.repo,'Revision':item.base,'執行器':item.worker,'施工模型':item.build_route||'主機核對','技能':item.selected_skill_refs?.map(x=>x.skill_id+' '+x.version).join('、')||'未選擇','外送範圍':item.diagnostic?'固定測試短句，無工具、對話或專案內容':info.spec?.scope||'依主機核准路由與工作區權限','預算':info.spec?.budget??item.budget??'未回報 · 主機須先核對','對話 ID':item.conversation||'舊版未記錄','單號':id,'操作 ID':item.operation||'舊版未記錄'})){
  node(dl,'dt',k);node(dl,'dd',v)
  }
  progress(box,id)
@@ -1205,6 +1222,7 @@ matchMedia('(max-width:760px)').onchange=()=>drawer(false)
 el('#findThread').oninput=drawThreads
 el('#archived').onclick=()=>{inArchive=!inArchive;drawThreads()}
 async function changeThread(changes){
+ if(!changes.name)await renamePending
  const t=activeThread()
  if(!t||readonly)return false
  const r=await api('edit_thread',{conversation:t.id,revision:t.revision,changes})
@@ -1231,8 +1249,8 @@ function showRoute(id){
  }
  m.value=id||''
 }
-async function selectChatRoute(model){
- if(readonly||busy||tab!==0)return false
+async function selectChatRoute(model,fromSelect=false){
+ if(readonly||busy&&!fromSelect||tab!==0)return false
  if(!cid){
   const text=q.value
   await ensureConversation()
@@ -1242,6 +1260,8 @@ async function selectChatRoute(model){
  showRoute(model)
  transfer=null
  const id=cid
+ model=currentChatRoute()
+ if(!model)return true
  const peek=await api('context_preview',{conversation:id,model})
  if(cid===id&&peek.digest&&confirm('切換到 '+model+'。要在下一次聊天附上以下其他來源的節錄嗎？取消可只切換模型。\n\n'+peek.text))
   transfer={id,model,digest:peek.digest}
@@ -1250,12 +1270,17 @@ async function selectChatRoute(model){
 }
 el('#model').onchange=()=>{
  transfer=null
- const m=el('#model'),t=activeThread()
- if(t?.model&&m.value!==t.model){
-  const next=m.value
-  showRoute(t.model)
-  perform(async()=>{if(await changeThread({model:next||null}))showRoute(next)})
- }
+ const next=el('#model').value
+ showRoute(activeThread()?.model)
+ perform(async()=>{
+  if(next){
+   const catalog=await api('sources',{action:'refresh',query:next})
+   if(catalog.catalog!=='OK'||!catalog.items.some(x=>x.id===next&&x.available&&x.allowed&&!x.disabled)){
+    note.textContent='未變更，模型不在核准目錄中。';return
+   }
+  }
+  await selectChatRoute(next||null,true)
+ })
 }
 for(const [id,panel] of [['pick','models'],['connections','connections'],['workers','executors'],['mobileLink','connections']]){
  el('#'+id).onclick=()=>{
@@ -1410,7 +1435,26 @@ window.addEventListener('operatorchange',event=>{
     const run=(action,text)=>button(actions,text,()=>confirmAction(action,{worker:x.id},x.id+' · '+text+'？不會執行工單。'))
     if(x.installed&&['paseo','dsh','opencode','hermes','codex'].includes(x.id))run('probe','檢查版本')
     if(x.selectable&&!x.selected)run('select',x.disabled?'重新啟用並設為預設':'設為新草稿預設')
-    if(x.selectable&&!x.disabled)run('disable','停用')
+    if(!x.disabled)run('disable','停用')
+    else if(!x.selectable)run('enable','解除停用')
+    for(const [name,rev,protocol] of x.candidates||[]){
+     add(row,'div',name+' · '+protocol+(rev?' · '+rev:'')+(name===x.origin?' · 已選候選，來源未驗':''),'op-meta')
+     if(name!==x.origin)button(row,'選擇候選 '+name,()=>confirmAction('origin',
+      {worker:x.id,candidate:name},'只記錄候選，不會安裝、登入或執行。'))
+    }
+    if(x.id==='opencode'&&data.diagnostic&&x.installed&&!x.disabled&&cid){
+     button(actions,'建立測試草稿',async()=>{
+      if(locked||!confirm('只建立固定合成測試單。需另在主機批准，不會傳送對話。'))return
+      const slot='check:'+host+':'+cid,operation=sessionStorage.getItem(slot)||uuid()
+      sessionStorage.setItem(slot,operation);locked=true
+      try{
+       const job=await api('check_draft',{conversation:cid,confirmed:true,operation})
+       say('測試單 '+job.id+' · '+(stages[job.state]||job.state))
+       await orders(cid)
+      }catch{say('請先讀回原操作，未自動重送。',true)}
+      finally{locked=false}
+     })
+    }
    }
   }
 

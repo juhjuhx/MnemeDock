@@ -143,7 +143,8 @@ extension Client {
         await wait(()=>el('#profileDialog')?.textContent.includes('共 0 筆'))
         el('#profileDialog').close()
         el('#new').click()
-        if(cid || file.files.length || q.value)throw Error('draft isolation')
+        await wait(()=>!busy && cid && cid!==savedCid)
+        if(file.files.length || q.value)throw Error('draft isolation')
         el('[data-thread="'+savedCid+'"]').click()
         await wait(()=>!busy && cid===savedCid && el('#orders [data-job]')?.dataset.job===id)
         return [cid,id,el('#orders').childElementCount]

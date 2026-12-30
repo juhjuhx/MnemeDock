@@ -1,5 +1,6 @@
 import os
 import shutil
+from operator_origin import selected_source, source_options
 from operator_capabilities import describe
 
 
@@ -52,6 +53,13 @@ def handle(db,obj,choices):
         elif action=='select' and rows[0]['installed'] and ident in allowed:
             db.execute('UPDATE executor_preferences SET selected=0')
             db.execute('INSERT INTO executor_preferences(id,selected) VALUES(?,1) ON CONFLICT(id) DO UPDATE SET selected=1,disabled=0',(ident,))
+        elif action=='origin':
+            choice=selected_source(source_options(ident),obj.get('candidate'))
+            if choice is None:
+                return dict(status='INVALID')
+            db.execute('INSERT INTO executor_preferences(id,origin) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET origin=excluded.origin,version=NULL,checked=NULL',(ident,choice[0]))
+        elif action=='enable':
+            db.execute('UPDATE executor_preferences SET disabled=0 WHERE id=?',(ident,))
         elif action=='disable':
             db.execute('INSERT INTO executor_preferences(id,disabled) VALUES(?,1) ON CONFLICT(id) DO UPDATE SET selected=0,disabled=1',(ident,))
         else:
@@ -60,14 +68,17 @@ def handle(db,obj,choices):
         worker=row['id']
         saved=db.execute('SELECT * FROM executor_preferences WHERE id=?',(worker,)).fetchone()
         saved=dict(saved) if saved else {}
-        row.update(version=saved.get('version'),checked=saved.get('checked'),selected=bool(saved.get('selected')),
+        row.update(candidates=source_options(worker),origin=saved.get('origin'),version=saved.get('version'),checked=saved.get('checked'),selected=bool(saved.get('selected')),
                    disabled=bool(saved.get('disabled')),selectable=worker in allowed and row['installed'],
                    **describe(worker,row['installed'],saved.get('version'),worker in allowed,bool(saved.get('disabled'))))
-    return dict(items=available,status='OK',admin=admin)
+    check=admin and os.getenv('DOCK_CHECK_MODEL')=='kilo/nvidia/nemotron-3.5-super-vl:free'
+    return dict(items=available,diagnostic=check,status='OK',admin=admin)
 
 
 def migrate(db):
-    db.execute('CREATE TABLE IF NOT EXISTS executor_preferences(id TEXT PRIMARY KEY, version TEXT, checked TEXT, selected INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0)')
+    db.execute('CREATE TABLE IF NOT EXISTS executor_preferences(id TEXT PRIMARY KEY, version TEXT, checked TEXT, selected INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,origin TEXT)')
+    if 'origin' not in {r[1] for r in db.execute('PRAGMA table_info(executor_preferences)')}:
+        db.execute('ALTER TABLE executor_preferences ADD COLUMN origin TEXT')
 
 
 def enabled(db,worker):

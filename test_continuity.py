@@ -169,3 +169,22 @@ class Continuity(unittest.TestCase):
             db.execute("UPDATE jobs SET state='REVIEW_PENDING',payload='{}'")
         with self.assertRaises(ValueError):
             hub.repeat_draft(cid,first['id'])
+
+    def test_recovery_ignores_host_drift_but_repeat_rebinds(self):
+        import json
+        with hub.ledger() as db:
+            cid=c.create(db,'舊版','2'*32)
+            legacy=hub._insert_draft(db,dict(repo='demo/repo',base='a'*40,goal='read',
+                worker='opencode',mode='local patch only',revision=1,conversation=cid,operation='3'*32))
+            db.execute("UPDATE jobs SET state='COMPLETED',receipt='{}' WHERE id=?",(legacy['id'],))
+        args=('demo/repo','a'*40,'read',cid)
+        with patch.dict(os.environ,MAGPIE_BUILD_MODEL='approved/new',DOCK_AGENT='opencode'):
+            self.assertEqual(hub.prepare(*args,'3'*32)['id'],legacy['id'])
+            self.assertEqual(hub.prepare(*args,'4'*32,reuse=True)['id'],legacy['id'])
+            new=hub.repeat_draft(cid,legacy['id'])
+            self.assertEqual(json.loads(new['payload'])['build_route'],'approved/new')
+            self.assertEqual((new['state'],new['receipt']),('DRAFT',None))
+        with patch.dict(os.environ,MAGPIE_BUILD_MODEL='third'):
+            self.assertEqual(hub.repeat_draft(cid,legacy['id']),new)
+            with hub.ledger() as db:
+                self.assertEqual(db.execute('select count(*) from jobs').fetchone()[0],2)

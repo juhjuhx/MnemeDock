@@ -45,7 +45,7 @@ def mac(tmp, output, qa):
     res = contents / 'Resources'
     host = res / 'host'
     host.mkdir(parents=True)
-    for name in ('hub launch capabilities ledger policy dispatch continuity portal lab workspace operator_sources operator_probe operator_capabilities operator_skills operator_notes personal_memory').split():
+    for name in ('hub launch capabilities ledger policy dispatch continuity portal lab workspace operator_sources operator_probe operator_capabilities operator_origin operator_check operator_proof operator_skills operator_notes personal_memory').split():
         shutil.copy(ROOT / (name+'.py'),host)
     for name in ['index.html','app.webmanifest','dock.svg']:
         shutil.copy(ROOT/name,host)

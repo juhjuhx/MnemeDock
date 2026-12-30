@@ -1,5 +1,6 @@
 """MnemeDock. Personal loopback workspace, Python 3.11+."""
 import argparse
+import sys
 import threading
 import hashlib
 import json
@@ -117,8 +118,8 @@ def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False, 
     if worker is None:
         choices=builder_options()
         worker=choices[0]['worker'] if choices else os.getenv('DOCK_AGENT','opencode')
-    elif worker not in [option['worker'] for option in builder_options()]:
-        raise ValueError('Worker is not available for drafts')
+    elif worker not in ('opencode','codex'):
+        raise ValueError('Unknown worker')
     item = dict(repo=repo, base=sha, goal=goal.strip(),
                         worker=worker, mode='local patch only', revision=1)
     if conversation is not None or operation is not None:
@@ -127,6 +128,13 @@ def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False, 
         item.update(conversation=conversation,operation=operation)
     with ledger() as db:
         db.execute('BEGIN IMMEDIATE')
+        if conversation:
+            # Preserve the original approval envelope across upgrades and role edits.
+            prior=_prior_draft(db,item,operation,reuse,skills)
+            if prior:
+                return prior
+        if worker!=os.getenv('DOCK_AGENT','opencode') and worker not in [x['worker'] for x in builder_options()]:
+            raise ValueError('Worker is not available for drafts')
         if not operator_probe.enabled(db,worker) or (skills and not conversation):
             raise ValueError('Executor disabled or missing scope')
         if conversation is not None:
@@ -137,13 +145,27 @@ def prepare(repo, sha, goal, conversation=None, operation=None, *, reuse=False, 
                 if os.getenv('DOCK_OPERATOR_ADMIN')!='yes':
                     raise ValueError
                 item.update(operator_skills.bind(item,operator_skills.from_env(),skills))
-            if reuse and not db.execute('SELECT 1 FROM job_links WHERE operation=?',(operation,)).fetchone():
-                # 新裝置沒有分頁快取。只在 UI 明確要求找回相同內容時查詢。
-                for row in db.execute("""SELECT j.*,l.operation FROM job_links l JOIN jobs j ON j.id=l.job
-                        WHERE l.conversation=? ORDER BY j.rowid DESC""",(conversation,)):
-                    if pack(dict(item,operation=row['operation']))==row['payload']:
-                        return dict(row)
         return _insert_draft(db,item)
+
+
+def _prior_draft(db,item,operation,reuse,skills):
+    # Match user inputs, never the mutable host defaults or receipt.
+    query="SELECT j.*,l.operation FROM job_links l JOIN jobs j ON j.id=l.job "
+    row=db.execute(query+"WHERE l.operation=?",(operation,)).fetchone()
+    if row is None and not reuse:
+        return None
+    fields=('conversation','repo','base','goal','mode','worker','revision')
+    rows=[row] if row else db.execute(query+"WHERE l.conversation=? ORDER BY j.rowid DESC",(item['conversation'],))
+    for entry in rows:
+        saved=json.loads(entry['payload'])
+        requested=sorted(tuple(v) for v in skills) if skills else []
+        bound=sorted((x['skill_id'],x['version']) for x in saved.get('selected_skill_refs',[]))
+        if (all(saved.get(k)==item[k] for k in fields) and bound==requested
+                and saved.get('operation')==entry['operation'] and dispatch.intact(db,entry['id'])):
+            return dict(db.execute('SELECT * FROM jobs WHERE id=?',(entry['id'],)).fetchone())
+    if row:
+        raise ValueError('Operation input changed')
+    return None
 
 
 def _insert_draft(db,item):
@@ -169,15 +191,21 @@ def repeat_draft(conversation,source):
         if not row or not dispatch.intact(db,source):
             raise ValueError
         item=json.loads(row[0])
-        if item.get('conversation')!=conversation or (
+        operation=snapshot(['repeat',conversation,source])[:32]
+        if item.get('diagnostic') or item.get('conversation')!=conversation:
+            raise ValueError
+        prior=db.execute("SELECT j.* FROM jobs j JOIN job_links l ON j.id=l.job WHERE l.operation=? AND l.conversation=?",(operation,conversation)).fetchone()
+        if prior and dispatch.intact(db,prior['id']):
+            return dict(prior)
+        if (
                 item['worker']!=os.getenv('DOCK_AGENT','opencode') and
                 item['worker'] not in [option['worker'] for option in builder_options()]):
             raise ValueError
         if not operator_probe.enabled(db,item['worker']):
             raise ValueError
         verify_skills(item,operator_sources.roles(db)['build'])
-        operation=snapshot(['repeat',conversation,source])[:32]
-        return _insert_draft(db,dict(item,operation=operation))
+        return _insert_draft(db,dict(item,operation=operation,
+            build_route=operator_sources.roles(db)['build'],provider=os.getenv('DOCK_PROVIDER','magpie')))
 
 
 def reserve(key, direct=False, expected="DRAFT"):
@@ -192,6 +220,9 @@ def request_work(key, withdraw=False):
     # The phone can only change queue priority. No browser operation executes a CLI.
     before,after=('REQUESTED','DRAFT') if withdraw else ('DRAFT','REQUESTED')
     with ledger() as db:
+        row=db.execute('SELECT payload FROM jobs WHERE id=?',(key,)).fetchone()
+        if row and json.loads(row[0]).get('diagnostic'):
+            raise ValueError('Host-only diagnostic')
         changed=db.execute("UPDATE jobs SET state=? WHERE id=? AND state=? AND receipt IS NULL",
                    (after,key,before)).rowcount
         if changed:
@@ -234,6 +265,8 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
     if not row:
         raise ValueError('Unknown job')
     job = json.loads(row[0])
+    if job.get('diagnostic'):
+        raise ValueError('Use the dedicated host-only diagnostic')
     if snapshot(job) != key:
         raise ValueError('Job changed')
     if job['worker'] != (os.getenv('DOCK_AGENT','opencode') if direct else 'opencode'):
@@ -250,6 +283,8 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
         if not operator_probe.enabled(db,job['worker'] if direct else 'orca'):
             raise ValueError('Executor disabled')
     refs=verify_skills(job,model,direct,armed)
+    if refs:
+        raise ValueError('Skill preview only. A restricted worker environment is required.')
     # Freeze the CLI route shown to the person approving this job.
     route=command(model,'')[:-1] if direct else None
 
@@ -288,8 +323,6 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
         raise ValueError('Already attempted. Inspect Orca before doing anything else.')
     if direct:
         prompt=studio.skill_context(job['goal'])+'\nOnly produce a local patch. No push, merge, release or deployment. '+row[0]
-        if refs:
-            prompt+='\nUse only the approved text guides: '+pack(refs)
         env={k:v for k,v in os.environ.items() if k in
              ('HOME','USER','PATH','LANG','TERM','TMPDIR','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_STATE_HOME')}
         if job['worker']=='opencode':
@@ -308,8 +341,6 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
                 dispatch.record(db,key,'UNKNOWN_EXTERNAL_STATE')
             raise
         receipt=pack(dict(adapter='direct',duration_s=round(time.monotonic()-start,2),argv=route,requested=model,exit_code=proc.returncode))
-        if refs:
-            receipt=pack(dict(json.loads(receipt),selected_skill_refs=job['selected_skill_refs'],skill_scope=job['skill_scope']))
         state='TURN_ENDED' if proc.returncode==0 else 'UNKNOWN_EXTERNAL_STATE'
         try:
             stat=run('git','diff','--no-ext-diff','--no-textconv','--shortstat',job['base'],'--')
@@ -808,6 +839,13 @@ class UI(BaseHTTPRequestHandler):
                 return self.send(pack(result))
             if readonly and (op not in ('identity','turn','history','topics','jobs','inspect','models','chat_catalog','routes','media','conversations','studio','dashboard','project','intent','capabilities','events','artifact') or (op=='studio' and 'body' in obj)):
                 return self.send(pack(dict(status='READ_ONLY')))
+            if op=='check_draft':
+                import operator_check
+                if (not obj.get('host') or os.getenv('DOCK_OPERATOR_ADMIN')!='yes'
+                        or os.getenv('DOCK_CHECK_MODEL')!=operator_check.MODEL
+                        or obj.get('confirmed') is not True):
+                    return self.send_error(403)
+                return self.send(pack(operator_check.submit(sys.modules[__name__],cid,obj['operation'])))
             if op=='skill_list':
                 if not obj.get('host') or os.getenv('DOCK_OPERATOR_ADMIN')!='yes':
                     return self.send_error(403)
@@ -823,7 +861,7 @@ class UI(BaseHTTPRequestHandler):
             if op in ('stream','ask','studio') and cid is not None:
                 with ledger() as db:
                     obj['topic']=continuity.storage(db,cid)
-            if op=='stream' and obj.get('retry_of') is not None and obj.get('confirmed') is not True:
+            if op in ('stream','ask') and obj.get('retry_of') is not None and obj.get('confirmed') is not True:
                 raise ValueError
             if op=='identity':
                 with ledger() as db:
@@ -918,7 +956,9 @@ class UI(BaseHTTPRequestHandler):
                 result=assess(obj['repo'],obj['number'],obj['head'],obj['snapshot'])
             elif op=='ask':
                 result=ask(obj['topic'],obj['id'],obj['question'],
-                           obj.get('grant_id'))
+                           obj.get('grant_id'),selected=obj.get('model'),cid=cid,
+                           revision=obj.get('revision'),expected_route=obj.get('expected_route'),
+                           context=obj.get('context'),retry_of=obj.get('retry_of'))
             elif op=='history':
                 result=history(obj['topic'])
             elif op=='topics':
