@@ -1,0 +1,7 @@
+{
+  "host":"mirasim",
+  "upstream":"https://mira.pro/docs/skills-tools",
+  "revision":"0.0.940",
+  "darwin-arm64":"bb37318994c9a5c68746448c2914482c0182829055db5e7b870fe0d5883e25ef",
+  "linux-x64":"15c6090610174e1ab813b785492b47e6391da770492965a32b3e574c86dc4f3b"
+}

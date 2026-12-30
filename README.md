@@ -46,11 +46,11 @@ MnemeDock 以單一私人 Hub 管理跨裝置的對話、模型選擇、工作�
 
 | 宿主 | R09.1 現況 | R09-FINAL 目標 |
 |---|---|---|
-| Paseo | 0.23.0 真 CLI、離線 ACP 診斷通過 | 官方 plugin SDK、連線、建立草稿與回執 |
-| Mira | 待實際宿主驗證 | 辨識 Rust／Go 版本，官方 MCP/skills 或相容插件 |
+| Paseo | 0.23.0 真 CLI、離線 ACP 診斷通過 | 官方 daemon RPC 已驗草稿與回讀，面板待驗 |
+| Mira | 待實際宿主驗證 | Mirasim 0.0.940 工作區 MCP 已握手，Bot 調用待驗 |
 | Orca | 待驗證 | 官方 plugin manifest/入口及受控橋接 |
 | Alma | 研究完成，未交付插件 | 官方 SDK、可用面板/命令、窄 MCP |
-| Magpie | 已有主機模型路由與真目錄/聊天驗收 | 官方 plugin tools 或 Library MCP；不假裝內建 agent row |
+| Magpie | 已有主機模型路由與真目錄/聊天驗收 | 隔離 Library MCP 已驗建草稿與讀回 |
 
 R09-FINAL 封版的必要條件是每個宿主可實際安裝、載入、呼叫、撤銷，前端提供可見且可操作的連接設定、驗證與回復；GitHub hosted 同版全數必要測試通過。最終發行時以新版本的真實證據更新這個表格。Devin CLI 真訂閱測試、實體 Android、72 小時穩定性目前不在這一輪封版範圍。[完整工單](https://github.com/juhjuhx/MnemeDock/issues/4#issuecomment-8217374729)
 
@@ -97,5 +97,5 @@ R09.1 候選 `a8cec0c7ae5ce15e530a37dfacec40ae42011c53` 與合併的 main `6c57b
 - Start the Mac workbench, open Settings → Pair phone, install the matching Android APK and scan the QR code on a trusted private network. The host stays online. Phone submissions remain drafts until host approval.
 - Use the session list, model selector, connection settings, memory review and job/receipt views. A matching Hub is needed for new R09 features. Isolated QA uses port 19435; the existing private Hub uses loopback 8435.
 - See the commands above to build from source (Python 3.11+, platform SDK prerequisites in [APP.md](docs/APP.md)). Never start another Hub over an existing service.
-- R09.1 verified Magpie routing and a real chat call, along with Paseo 0.23.0 offline ACP diagnostics. Native integration packages and real host loader tests for Paseo, Mira, Orca, Alma and Magpie are **R09-FINAL work in progress**, not released functionality. [Acceptance work order](https://github.com/juhjuhx/MnemeDock/issues/4#issuecomment-8217374729).
+- R09.1 verified Magpie routing and a real chat call, along with Paseo 0.23.0 offline ACP diagnostics. Native integration packages and real host loader tests for Paseo, Mirasim (Mira Bot), Orca, Alma and Magpie are **R09-FINAL work in progress**, not released functionality. [Acceptance work order](https://github.com/juhjuhx/MnemeDock/issues/4#issuecomment-8217374729).
 - Keep credentials host-side; don't expose service ports or upload private ledger data. [Security](docs/SECURITY.md) · [release evidence](https://github.com/juhjuhx/MnemeDock/issues/4#issuecomment-8213975766) · [License](LICENSE).

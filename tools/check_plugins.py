@@ -11,7 +11,10 @@ PROGRAM="""
 import hub,continuity,dock_registry
 with hub.ledger() as db:
     c=continuity.create(db,'fixture','f'*32)
-    dock_registry.bind(db,'orca','example/demo','e'*40,c)
+def verified(*args):
+    assert args==('gh','api','--hostname','github.com','repos/example/demo/commits/HEAD','--jq','.sha')
+    return 'e'*40
+hub.run=verified
 hub.serve()
 """
 dest=Path(sys.argv[1])
@@ -42,7 +45,13 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
                 b=card.get_by_role('button',name=label,exact=True)
                 if width==390:b.tap()
                 else:b.press('Enter')
-            card.locator('summary').press('Enter')
+            card.locator('summary').first.press('Enter')
+            action('核對版本')
+            expect(card).to_contain_text('e'*40)
+            page.screenshot(path=str(dest/f'bind-{width}.png'),mask=[page.locator('#key')],mask_color='#eef0ed')
+            action('初始化／綁定')
+            expect(card).to_contain_text('已綁定')
+            card.locator('summary').first.press('Enter')
             page.fill('#orca-host','bad')
             action('測試')
             expect(page.locator('#host-live')).to_have_text('主機不符')
@@ -62,9 +71,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
             expect(card).to_contain_text('已停用')
             action('回復')
             expect(card).to_contain_text('已套用')
-            if width==390:
-                action('撤銷')
-                expect(card).to_contain_text('已撤銷')
+            action('撤銷')
+            expect(card).to_contain_text('已撤銷')
             page.close()
             print(width,'PASS')
         browser.close()

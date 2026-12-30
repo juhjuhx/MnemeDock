@@ -7,7 +7,7 @@ from pathlib import Path
 import secrets
 import stat
 
-HOSTS = ('paseo','mira','orca','alma','magpie')
+HOSTS = ('paseo','mirasim','orca','alma','magpie')
 
 
 def home():

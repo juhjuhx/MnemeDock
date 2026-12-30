@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [paseo, orca, alma, magpie, mira]
+        host: [paseo, orca, alma, magpie, mirasim]
     env:
       TEST_PLUGIN: ${{ matrix.host }}
     steps:
@@ -56,14 +56,15 @@ jobs:
           mkdir "$RUNNER_TEMP/blank"
           export HOME="$RUNNER_TEMP/blank"
           case "$TEST_PLUGIN" in
-            mira)
+            mirasim)
               cd "$HOME"
-              curl -fsSL https://github.com/runmira/mira/releases/download/v0.6.2/mira-linux-x86_64.tar.gz -o mira.tar.gz
-              echo '489c7bd0f44f684be85097da0cc9f9dcf9972c6a4fc070f563574a0cd08d2fb7  mira.tar.gz' | sha256sum -c -
-              tar xf mira.tar.gz
-              ./mira mcp add mnemedock -- python3 -I "$RUNNER_TEMP/plugin/dock_bridge.py"
-              ./mira mcp get mnemedock | grep 'dock_submit_draft'
-              ./mira mcp remove mnemedock ;;
+              curl -fsSL https://cdn-assets.mirasim.ai/mirasim/releases/v0.0.940/mirasim-linux-x64.tar.xz -o cli.tar.xz
+              echo '15c6090610174e1ab813b785492b47e6391da770492965a32b3e574c86dc4f3b  cli.tar.xz' | sha256sum -c -
+              tar xf cli.tar.xz
+              ./mirasim --version | grep -F '0.0.940'
+              ./mirasim ui-cli mcp --help > commands
+              grep 'mcp health' commands
+              grep 'mcp add' commands ;;
             orca)
               curl -fsSL https://raw.githubusercontent.com/stablyai/orca/6ef3852a2ecec25b48e157be2bd043b44e07cff4/docs/schemas/plugins/orca-plugin.v2.schema.json -o schema.json
               python3 -m pip install jsonschema

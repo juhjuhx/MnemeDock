@@ -37,17 +37,11 @@ case "$TEST_PLUGIN" in
     else
       checkout_pin stablyai/orca orca 6ef3852a2ecec25b48e157be2bd043b44e07cff4 src/shared
       cp "$GITHUB_WORKSPACE/tools/hosts/orca.ts" .
-      "$bun" --no-install orca.ts
+      python3 "$GITHUB_WORKSPACE/tools/hosts/fixture.py" orca "$bun" --no-install orca.ts
     fi ;;
   paseo)
-    mkdir -p "$HOME/paseo"
-    export PASEO_HOME="$HOME/paseo"
-    python3 -c 'import json,os;json.dump(dict(version=1,pluginsEnabled=True,features=dict(voiceMode=dict(enabled=False)),daemon=dict(listen=os.environ["HOME"]+"/d.sock",relay=dict(enabled=False),mcp=dict(enabled=False,injectIntoAgents=False),mcpServer=dict(enabled=False))),open(os.environ["PASEO_HOME"]+"/config.json","w"))'
-    npm install --prefix "$HOME" --ignore-scripts --no-audit --no-fund @getpaseo/cli@0.23.2
-    cli="$HOME/node_modules/.bin/paseo"
-    "$cli" daemon start --timeout 30
-    trap '"$cli" daemon stop' EXIT
-    "$cli" plugin install "$PWD/plugin" --json
-    "$cli" plugin ls --json | jq -e 'any(.[]; .id=="mnemedock" and .status=="running")'
-    "$cli" plugin remove mnemedock ;;
+    echo '{"private":true}' > package.json
+    npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund @getpaseo/cli@0.23.2 @getpaseo/client@0.23.2
+    cp "$GITHUB_WORKSPACE/tools/hosts/paseo.mjs" .
+    python3 "$GITHUB_WORKSPACE/tools/hosts/fixture.py" bash "$GITHUB_WORKSPACE/tools/hosts/paseo.sh" ;;
 esac

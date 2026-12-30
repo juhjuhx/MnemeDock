@@ -7,7 +7,7 @@ import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
 NATIVE={'paseo':['paseo-plugin.json','index.client.tsx','index.server.ts','shared/dock.ts'],
-        'mira':['.claude-plugin/plugin.json'],'orca':['orca-plugin.json'],
+        'mirasim':[],'orca':['orca-plugin.json'],
         'alma':['manifest.json','main.js'],'magpie':[]}
 
 

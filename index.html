@@ -213,7 +213,8 @@ dialog.op-console {
 
 
 .plugin-grid{display:grid;grid-template-columns:repeat(2,minmax(280px,1fr));gap:12px}
-.plugin-grid article{padding:16px;border:1px solid currentColor;border-radius:14px;min-width:0;overflow-wrap:anywhere}
+.plugin-grid select{width:100%;min-height:44px;max-width:100%}
+.plugin-grid article{margin:0;padding:16px;border:1px solid currentColor;border-radius:14px;min-width:0;overflow-wrap:anywhere}
 .plugin-grid button,.plugin-grid summary,.plugin-grid input{min-height:44px;cursor:pointer}
 .plugin-grid input{width:100%;min-width:0;cursor:text}
 .plugin-grid summary{line-height:44px}
@@ -1307,13 +1308,63 @@ window.addEventListener('operatorchange',event=>{
 ;
 /* Owner credentials and endpoint configuration never cross this UI boundary. */
 ;(() => {
+function grantUI(details,item,projects,threads,off,submit) {
+  const tips=add(details,'details')
+  add(tips,'summary','安裝與配置指引')
+  add(tips,'p','解壓 '+item.id+'.zip，按包內 README 安裝，使用同一台主機的 MCP 設定。授權只可查本插件工單與送交草稿。')
+  if(item.id==='mirasim')add(tips,'p','Mirasim 設定 → Plugins → Add → A custom MCP server。僅在指定工作區使用 .mcp.json 的本機命令，不提供授權檔。')
+  if(item.bound){
+    add(details,'p','已綁定對話 '+item.conversation+' · '+item.base)
+    return
+  }
+  if(off||!projects.length||!threads.length){
+    add(details,'p',off?'限主機管理員':'需要已登記的專案和未封存對話')
+    return
+  }
+  const select=(name,items)=>{
+    const label=add(details,'label',name)
+    const field=add(label,'select')
+    field.setAttribute('aria-label',name)
+    for(const text of items)field.add(new Option(text))
+    return field
+  }
+  const repo=select('登記專案',projects)
+  const thread=select('綁定對話',threads.map(t=>t.name+' · '+t.id))
+  const proof=add(details,'p','請先核對 GitHub 最新版本')
+  proof.setAttribute('role','status')
+  const verify=add(details,'button','核對版本')
+  const bind=add(details,'button','初始化／綁定')
+  let base=''
+  bind.disabled=true
+  thread.onchange=repo.onchange=()=>{base='';bind.disabled=true;proof.textContent='請重新核對版本'}
+  verify.onclick=async()=>{
+    const workspace=repo.value
+    if(!confirm('向 GitHub 查詢 '+workspace+' 的 HEAD？只傳專案名稱。'))return
+    verify.disabled=thread.disabled=repo.disabled=bind.disabled=true
+    proof.textContent='核對中…'
+    try{
+      const r=await submit('verify',{workspace,conversation:threads[thread.selectedIndex].id,confirmed:true})
+      base=r?.status==='OK'?r.base:''
+      proof.textContent=base?'60 秒內確認 · '+base:r?.status||'無法核對'
+      bind.disabled=!base
+    }finally{verify.disabled=thread.disabled=repo.disabled=false}
+  }
+  bind.onclick=async()=>{
+    const workspace=repo.value,conversation=threads[thread.selectedIndex].id
+    if(!base||!confirm([item.name,item.host,workspace,base,conversation,'僅限查單與草稿。確定綁定？'].join('\n')))return
+    bind.disabled=true
+    await submit('bind',{workspace,base,conversation,confirmed:true})
+    bind.disabled=false
+  }
+}
+
 async function hostCards(rows, api, readonly) {
   const grid = rows; if (!grid) return
   grid.replaceChildren()
   let live = document.getElementById("host-live")
   if (!live) { live = document.createElement("div"); live.id = "host-live"; live.setAttribute("aria-live", "polite"); grid.before(live) }
   let busy = false
-  const { admin, items } = await api("plugins", { action: "list" })
+  const { admin, items, projects, threads } = await api("plugins", { action: "list" })
   const off = readonly || !admin
   const L = { probe: "測試", apply: "套用", disable: "停用", restore: "回復", revoke: "撤銷" }
   const write = a => a !== "probe"
@@ -1333,19 +1384,21 @@ async function hostCards(rows, api, readonly) {
     let pIn
     if (it.protocol === "http") { pIn = document.createElement("input"); pIn.type = "number"; pIn.value = it.port || ""; d.appendChild(F(pid + "port", "埠", pIn)) } else { const t = document.createElement("div"); t.textContent = "stdio"; d.appendChild(t) }
     const bar = document.createElement("div"); const btns = []
-    const run = async (a) => {
+    const run = async (a,extra={}) => {
       if (busy) return
-      if (write(a) && !confirm(`確定要${L[a]}「${it.name}」？`)) return
+      if (L[a] && write(a) && !confirm(`確定要${L[a]}「${it.name}」？`)) return
       busy = true; btns.forEach(b => b.disabled = true)
       try {
-        const res = await api("plugins", { action: a, id: it.id, revision: it.revision, workspace: wsIn.value, port: it.protocol === "http" ? (Number(pIn.value) || null) : null, peer: hostIn.value })
+        const res = await api("plugins", { action: a, id: it.id, revision: it.revision, workspace: wsIn.value, port: it.protocol === "http" ? (Number(pIn.value) || null) : null, peer: hostIn.value, ...extra })
+        if(a==="verify")return res
         live.textContent = String(res.status || "")
-        if (!rows.isConnected || !["已套用","已撤銷","已停用","本機授權有效"].some(x=>res.status.startsWith(x))) return
+        if (!rows.isConnected || !["已綁定","已套用","已撤銷","已停用","本機授權有效"].some(x=>res.status.startsWith(x))) return
         await hostCards(rows, api, readonly)
         const n = grid.querySelector(`article[data-id="${it.id}"]`)
         if (n) n.focus()
       } catch {live.textContent="連線中斷，請查詢狀態，未自動重送"} finally { busy = false; btns.forEach(b => b.disabled = off) }
     }
+    grantUI(d,it,projects,threads,off,run)
     for (const a of Object.keys(L)) { const b = document.createElement("button"); b.textContent = L[a]; b.disabled = off; b.onclick = () => run(a); btns.push(b); bar.appendChild(b) }
     art.appendChild(d); art.appendChild(bar); grid.appendChild(art)
   }

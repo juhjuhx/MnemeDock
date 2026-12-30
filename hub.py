@@ -831,10 +831,17 @@ class UI(BaseHTTPRequestHandler):
                         return self.send_error(403)
             cid=obj.get('conversation')
             readonly=os.getenv('DOCK_READ_ONLY')=='yes'
-            if op=='plugins' and obj.get('host'):
+            if op=='plugins':
+                if not obj.get('host'):
+                    return self.send_error(403)
+                if obj.get('action')!='list' and (readonly or os.getenv('DOCK_OPERATOR_ADMIN')!='yes'):
+                    return self.send(pack(dict(status='READ_ONLY')))
                 import dock_registry
+                verified=None
+                if obj.get('action')=='verify':
+                    verified=dock_registry.verify(obj,run,ledger)
                 with ledger() as db:
-                    result=dock_registry.manage(db,obj)
+                    result=dock_registry.manage(db,obj,verified)
                 return self.send(pack(result))
             if op in ('sources','executors','edit_thread','context_preview','profile_memory'):
                 if not obj.get('host'):

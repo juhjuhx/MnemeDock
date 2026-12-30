@@ -7,6 +7,7 @@ import re
 import secrets
 import time
 import tempfile
+from subprocess import SubprocessError
 
 import continuity
 import dispatch
@@ -45,34 +46,79 @@ def bind(db,key,workspace,base,conversation):
         json.dump(g,f)
 
 
-def manage(db,obj):
+def valid_target(db,obj):
+    return (obj.get('peer')==registry(db) and type(obj.get('revision')) is int
+            and read(db,obj['id'])['revision']==obj['revision']
+            and any(t['id']==obj.get('conversation') and not t['archived'] for t in continuity.directory(db)))
+
+
+def verify(obj,run,ledger):
+    repo=obj.get('workspace')
+    if (not sources._admin() or obj.get('confirmed') is not True or obj.get('id') not in wire.HOSTS
+            or obj.get('peer')!=obj.get('host') or not portal.allowed(repo)):
+        return None
+    with ledger() as db:
+        if not valid_target(db,obj):
+            return None
+    try:
+        sha=run('gh','api','--hostname','github.com','repos/'+repo+'/commits/HEAD','--jq','.sha')
+        return sha if re.fullmatch('[0-9a-f]{40}',sha) else None
+    except (OSError,SubprocessError):
+        return None
+
+
+def manage(db,obj,verified=None):
     db.execute('BEGIN IMMEDIATE')
     host=registry(db)
     admin=sources._admin()
     items=[]
-    targets=dict(orca='≥1.4.276',paseo='0.23.2',alma='95894901',magpie='0.1.8056',mira='Rust 0.6.2')
+    targets=dict(orca='≥1.4.276',paseo='0.23.2',alma='95894901',magpie='0.1.8056',mirasim='0.0.940')
     for key in wire.HOSTS:
         state=read(db,key)
         gateway=key=='magpie'
         current=state.get('active',{})
-        items.append(dict(id=key,name=key.title(),role='模型目錄與 MCP' if gateway else 'MCP 插件',
+        grant={}
+        if admin and obj.get('action')=='list':
+            try:
+                grant=scope(db,key)
+            except (ValueError,OSError,KeyError,TypeError):
+                pass
+        items.append(dict(id=key,bound=bool(grant),base=grant.get('base'),conversation=grant.get('conversation'),
+            name='Mira Bot · Mirasim' if key=='mirasim' else key.title(),role='模型目錄與 MCP' if gateway else 'MCP 插件',
             protocol='http' if gateway else 'stdio',port=current.get('port',sources._port() if gateway else None),
-            host=host,workspace=(state.get('candidate') or current).get('workspace',os.getenv('DOCK_REPO','')),
+            host=host,workspace=grant.get("workspace") or (state.get('candidate') or current).get('workspace',os.getenv('DOCK_REPO','')),
             version='目標 '+targets[key]+' · 本機版本未驗',checked=state.get('checked',''),status=state['status'],
             revision=state['revision'],enabled=bool(current)))
     if obj.get('action')=='list':
-        return dict(status='OK',admin=admin,items=items)
+        threads=[dict(id=r['id'],name=r['name']) for r in continuity.directory(db)
+                 if not r['archived']] if admin else []
+        return dict(status='OK',admin=admin,items=items,threads=threads,
+                    projects=sorted(set(portal.projects().values())) if admin else [])
     if not admin:
         return dict(status='READ_ONLY')
     key=obj['id']
     if key not in wire.HOSTS or obj.get('peer')!=host:
         return dict(status='主機不符')
     state=read(db,key)
-    if obj.get('revision')!=state['revision']:
+    if type(obj.get('revision')) is not int or obj.get('revision')!=state['revision']:
         return dict(status='設定已變更，請重新讀取')
     action=obj['action']
     try:
-        if action in ('disable','revoke'):
+        if action=='verify':
+            if not verified or not valid_target(db,obj) or not portal.allowed(obj.get('workspace')):
+                return dict(status='無法核對版本，請檢查專案或 GitHub 權限')
+            state['proof']=dict(conversation=obj['conversation'],workspace=obj['workspace'],base=verified,stamp=time.time())
+            db.execute('INSERT OR REPLACE INTO plugin_config VALUES(?,?)',(key,json.dumps(state)))
+            return dict(status='OK',base=verified)
+        if action=='bind':
+            proof=state.get('proof',{})
+            if (not proof or obj.get('conversation')!=proof.get('conversation') or obj.get('confirmed') is not True or obj.get('workspace')!=proof['workspace']
+                    or obj.get('base')!=proof['base'] or not 0<=time.time()-proof['stamp']<=60
+                    or obj.get('conversation') not in {t['id'] for t in continuity.directory(db) if not t['archived']}):
+                return dict(status='請重新核對版本和對話')
+            bind(db,key,proof['workspace'],proof['base'],obj['conversation'])
+            state=dict(revision=state['revision'],status='已綁定')
+        elif action in ('disable','revoke'):
             if action=='revoke':
                 (wire.home()/('plugin-'+key+'.json')).unlink(missing_ok=True)
             state=dict(revision=state['revision'],status='已撤銷' if action=='revoke' else '已停用',

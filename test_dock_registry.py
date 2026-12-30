@@ -54,6 +54,51 @@ class PluginTest(unittest.TestCase):
         out=json.loads(p.stdout)
         return json.loads(out['result']['content'][0]['text']) if 'result' in out else out['error']
 
+    def test_admin_setup_http(self):
+        import http.client
+        self.server.key=os.urandom(20).hex().encode()
+        def send(action,**changes):
+            body=dict(op='plugins',action=action,host=self.host,id='orca',peer=self.host,
+                      revision=1,workspace='example/demo',confirmed=True,conversation=self.cid,base='a'*40)
+            body.update(changes)
+            conn=http.client.HTTPConnection(self.server.authority,timeout=4)
+            try:
+                conn.request('POST','/api',json.dumps(body),{'Origin':'http://'+self.server.authority,
+                             'Authorization':self.server.key.decode()})
+                res=conn.getresponse()
+                return json.load(res) if res.status==200 else dict(status=res.status)
+            finally:
+                conn.close()
+        self.change('orca','revoke')
+        for settings in [dict(DOCK_READ_ONLY='yes'),dict(DOCK_OPERATOR_ADMIN='no')]:
+            with patch.dict(os.environ,**settings),patch('hub.run') as network:
+                self.assertFalse(send('list')['admin'])
+                for action in ['verify','bind','probe','apply','restore','revoke','disable']:
+                    self.assertEqual(send(action)['status'],'READ_ONLY')
+                network.assert_not_called()
+        with patch('hub.run',return_value='a'*40) as network:
+            self.assertNotEqual(send('verify',workspace='evil/demo')['status'],'OK')
+            self.assertEqual(send('verify',host='a'*32)['status'],403)
+            self.assertNotEqual(send('verify',revision=0)['status'],'OK')
+            network.assert_not_called()
+            self.assertEqual(send('verify')['status'],'OK')
+            network.assert_called_once()
+        path=self.root/'plugin-orca.json'
+        with hub.ledger() as db:
+            other=continuity.create(db,'fixture','d'*32)
+        for extra in [dict(conversation=other),dict(confirmed=False),dict(conversation='5'*32),dict(workspace='evil/demo'),
+                      dict(base='f'*40),dict(peer='f'*32),dict(revision=0)]:
+            self.assertNotEqual(send('bind',**extra)['status'],'已綁定')
+            self.assertFalse(path.exists())
+        with patch('dock_registry.time.time',return_value=9999999999):
+            self.assertNotEqual(send('bind')['status'],'已綁定')
+        self.assertEqual(send('bind')['status'],'已綁定')
+        self.assertEqual(path.stat().st_mode&0o777,0o600)
+        grant=json.loads(path.read_text())
+        self.assertNotIn(grant['key'],str(send('list')))
+        self.assertNotEqual(send('bind')['status'],'已綁定')
+        self.assertEqual(grant,json.loads(path.read_text()))
+
     def test_permissions(self):
         self.assertEqual(self.change('orca','probe',peer='a'*32),'主機不符')
         self.assertIn('無連接埠',self.change('orca','probe',port=80))
