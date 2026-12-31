@@ -1,9 +1,10 @@
-# MnemeDock 0.5.0 · 內測
+# MnemeDock 0.5.1-r09.2 · Internal QA 預發行
 
-[R09 工作台操作、主機授權與回退](R09.md)
-**QR 4 日用入口**　開啟 MnemeDock，等待工作台自動載入。舊版手動登入及隔離操作不適用日常流程。參見 [日用與故障復原](QR4.md)。
+[R09 工作台操作、主機授權與回退](R09.md) · [日用與故障復原](QR4.md)
 
-[Android 同網掃碼直連](手機掃碼.md) 使用獨立的受限 TLS 入口，無需 SSH。
+**目前套件**　從 [v0.5.1-r09.2 內測預發行](https://github.com/juhjuhx/MnemeDock/releases/tag/v0.5.1-r09.2) 取得，先核對資產清單、manifest 與 SHA256SUMS。它不是正式簽章或商店版，也不會替換既有 Hub。
+
+[Android 同網掃碼直連](手機掃碼.md) 使用既有 Hub 的受限 TLS 入口，無需 SSH。實體裝置狀態另見 [設備測試報告](../DEVICE_TEST_REPORT.md)。
 
 ## 以下保留前版及進階資料
 
@@ -25,11 +26,9 @@ Android 在已配對工作台按「附件」後，用系統檔案選擇器選一
 
 ## 開啟與復原
 
-1. 從 [Builder 回執](https://github.com/juhjuhx/MnemeDock/issues/4#issuecomment-8114309001) 核對來源與可下載項目。Actions artifact 外層先解壓，再對內層檔案執行 `shasum -a 256 檔案` 或 `Get-FileHash 檔案`，與對應 JSON 的 sha256 比較。每台只安裝符合平台的檔案。
-2. Mac 解開 app.zip，雙擊 MnemeDock，按「啟動隔離 Hub」。需本機 Python 3.11+。保留主機視窗，主機狀態顯示版本和這次 32 碼識別碼。登入碼另行保管。已啟動時不重開。若關掉視窗遺失登入碼，重開原版、先確認沒有工作，再安全停止並啟動。資料留在使用者 Library/Application Support/MnemeDock-InternalQA。只用合成內容，這個 Host 刻意禁用模型、外連與 executor。
-3. 同機直接配對。其他端只用已授權、已核對主機指紋的私人 SSH 別名，保持 `ssh -N -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -L 127.0.0.1:19435:127.0.0.1:19435 ALIAS` 在前景。Android 由已配對 Termux 執行，可把同一行存成 Widget 捷徑。舊 Connect 的 8435 不適用。iOS 只用已驗前景 loopback 隧道，無此條件停在配對頁。指紋錯、埠衝突、404 或無版本時停止，絕不輸入登入碼。識別碼公開，用於防止意外連錯，身分信任依賴本機與外部已驗證隧道。
-4. 輸入本次識別碼，核對 Hub 版本後另填 Login、載入對話。草稿頁填範例 repo、完整 40 位 SHA 與目的，儲存後看證據欄，另一端選相同名稱旁的短 ID，再核對完整對話 ID、單號、狀態和回執指紋（SHA256，輸入為單號、換行及原回執字串）。UNKNOWN 先查原單，不補送。模型重試、另開同內容與查看原單是不同操作。
-5. 斷線回配對頁，外部隧道由原終端 Ctrl+C 關閉。重啟 Hub 需新識別碼及 Login。只有 Mac 主機按「停止隔離 Hub」會要求相同版本、資料目錄及實例自行停止。回退先停機，保留資料，重裝前一個核對過的內測包；舊版 Web 仍用原入口。資料庫回復只在空目錄用 SQLite backup 還原並比對 conversations、turns、jobs、job_links、gates、timeline，勿直接拷貝使用中的 WAL。
+1. 從 [v0.5.1-r09.2 發行頁](https://github.com/juhjuhx/MnemeDock/releases/tag/v0.5.1-r09.2) 取得符合平台的內測套件，依發行頁的 `SHA256SUMS` 與每包 manifest 核對。不要把套件內測結果解讀成正式簽章或實體裝置驗收。
+2. Mac 開啟 Native Client 後，選既有 Hub 或啟動隔離 Hub。既有 Hub 模式沿用原服務和資料，沒有建立第二份 SQLite；隔離模式使用自己的測試目錄與埠，只放合成資料。日常 Android 配對依 [手機掃碼指南](手機掃碼.md)。
+3. 回退時先關閉 QA App，保留 Hub 和原資料，重新安裝先前核對過的客戶端版本。只有在另有批准的維護窗口及經驗證備份時才升級 Hub；不要讓兩版 Hub 同寫同一資料庫。
 
 ## 從乾淨 Git checkout 建置
 
@@ -47,7 +46,7 @@ Android 在已配對工作台按「附件」後，用系統檔案選擇器選一
 
 先跑 `python3 -m unittest -b`、`python3 smoke.py --http-only`，有 Playwright Chromium 再跑 `python3 smoke.py`。M1 在 19435 空閒時執行 `python3 app/build.py verify`，使用隨機空目錄與實際 WKWebView，驗證後安全停止。非實體手機驗收。
 
-PR 先跑 HTTP 與配對測試，再驗五平台安裝與啟動。預設分支登記 client.yml 後，獲授權才用 `gh workflow run client.yml -R juhjuhx/MnemeDock --ref BRANCH -f sha=FULL_SHA` 建完整矩陣。每次核對 run、job 和 SHA，下載 `gh run download RUN_ID -R juhjuhx/MnemeDock`。保存 14 天。沒有跨平台共用快取、上架、Release、付款或自架 runner。
+PR 與手動 dispatch 都使用 `.github/workflows/client.yml` 的完整 SHA 輸入。以 `gh workflow run client.yml -R juhjuhx/MnemeDock --ref BRANCH -f sha=FULL_SHA` 啟動後，逐一核對 run、job、檢出的 SHA、`results.json` 與 package manifest。CI artifact 保存 14 天，長期內測下載改用 GitHub Pre-release。建置成功只有在該平台 install、launch、smoke、remove 階段也 PASS 時才算該 runner 的通過，不代表實體設備。
 
 程式、既有 dock.svg 衍生圖示及各包附 [LicenseRef-MITNC-1.0](../LICENSE)。Android WebView、Apple WebKit、系統 GTK/WebKitGTK（動態連結）和 Python 由平台提供。Windows 依賴 Microsoft.Web.WebView2 SDK 1.0.2903.40 與 Evergreen Runtime，須保留 SDK 隨附條款，發行前再核對散布許可。NSIS 僅作安裝器。內測不授權商店散布。
 

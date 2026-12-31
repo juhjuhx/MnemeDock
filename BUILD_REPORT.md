@@ -1,6 +1,19 @@
-# QR 2 · [PR #9](https://github.com/juhjuhx/MnemeDock/pull/9/checks)
+# R09-FINAL · v0.5.1-r09.2 建置回報
 
-乾淨 checkout 依 docs/QR2_ACCEPTANCE.md 重建。五平台各自保留 14 天的套件與 results.json。未通過的階段不得用先前建置補算。 以候選 SHA 對照 Actions 與預發行說明。
+候選來源為 [PR #19](https://github.com/juhjuhx/MnemeDock/pull/19)。精確來源 SHA、tree、平台套件名稱與 SHA-256 以同一預發行中的 `BUILD_MANIFEST.json`、各平台 manifest 和 `SHA256SUMS` 為準。Actions artifact 會到期，長期下載入口只用 GitHub Pre-release。
+
+## 本輪直接驗證
+
+- 本機 `python3 -m unittest -b`：本候選執行 280 tests PASS，28.266 秒。文件變更後的同一候選也已重跑。
+- 本機 `python3 app/build.py verify`：隔離 Hub 的啟停、附件取消/檔案類型/移除、狀態、下載、連線設定及同一工單回讀 PASS。
+- 本機 Playwright 整合旅程：1440px 桌面與 390px 窄觸控版 PASS，使用合成 fixture；四張畫面位於本機交接證據，不含私人資料。
+- Native Client CI 對五個目標各有 build、package、install、launch、smoke、remove 結果；另有通用 checks 和五宿主 isolated replay。每項必須查看 PR #19 目前 head SHA 的實際 run。
+- 在乾淨暫存目錄驗證 source bundle 與五個平台 artifact manifest、SHA-256、stage 結果；macOS app codesign 結構驗證 PASS。ad hoc 簽章不等於 Developer ID、公證或商店簽署。
+
+## 產物與限制
+
+從 [v0.5.1-r09.2 發行頁](https://github.com/juhjuhx/MnemeDock/releases/tag/v0.5.1-r09.2) 下載。只安裝符合平台的 Internal QA 套件。iOS 是 Simulator app；Android 是 Emulator CI，不代表實體裝置。Windows/Linux 是 hosted runner 安裝及 smoke，不代表實體桌面。正式 Hub 不會由此套件自動升級或替換。
+
 
 ## 以下是歷史紀錄
 

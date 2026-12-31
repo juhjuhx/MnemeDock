@@ -1,4 +1,10 @@
-# 五宿主候選 0.5.1
+# 五宿主候選 0.5.1-r09.2 · Internal QA
+
+## 本候選驗收摘要
+
+PR #19 為本候選來源。五平台 Native Client、通用檢查與五宿主隔離 replay 均須以 PR 目前 head SHA 的 CI 結果及各包 manifest 為準。CI 過關只證明指定 runner 上被記錄的隔離建置、安裝、啟動和協定測試，不證明所有宿主桌面 UI、私有專案、真實 Agent、實體手機或長時間網路恢復已通過。沒有明確回執的能力維持 NOT_EXECUTED。
+
+本版沿用既有單一 Hub、Magpie 路由與工單帳本。未將外部宿主設成隱性 fallback，未修改正式 Hub/Magpie 設定，也未替換現有服務。
 
 這是獨立測試分支。正式 R09.1 不含這些插件，請勿直接向它配對。僅在專用 POSIX 使用者、隔離 DOCK_HOME（0700）和同一主機的 Hub 使用。所有本機插件與該使用者共享信任邊界，請勿安裝不可信插件。
 
@@ -20,7 +26,7 @@ Hub 與插件需取自同一次建置。新版會驗證同一連線的一次性�
 
 每包 pin.json 記錄目標版本。插件需 Python 3.11 以上，宿主授權另計。手機只可提交待批准草稿，Mac「設定 → 已配對裝置」可查看唯一手機、重新連線或撤銷。
 
-重現測試用 `python3 -m unittest test_dock_schema test_dock_registry test_phone`，另安裝 Playwright Chromium 後執行 `python3 tools/check_plugins.py screenshots`。計數測試使用合成執行器。沒有五個宿主的實際載入與呼叫證據前維持封版暫停。
+本候選完整離線回歸及五宿主 isolated replay 的最新實際結果以 [PR #19 checks](https://github.com/juhjuhx/MnemeDock/pull/19/checks) 和 [BUILD_REPORT.md](../BUILD_REPORT.md) 為準。瀏覽器測試使用合成帳本與計數替身。桌面宿主的 UI/真模型任務、私人專案、撤銷後的實際生產連線、真實 Agent 修改檔案，以及 A770 均不可由隔離測試代替，尚未驗證的項目仍列為未驗。
 
 
 ## 隔離重現
@@ -36,4 +42,4 @@ Hub 與插件需取自同一次建置。新版會驗證同一連線的一次性�
 
 ## English
 
-This is an unreleased candidate. Use an isolated POSIX account and a disposable Hub. Extract one verified archive per folder and run python3 -I install.py. Bind one registered repository and conversation in Connections as host admin after verifying GitHub HEAD within 60 seconds. Test and apply the grant in Connections. Revoke before removing the MCP entry and directory. Never copy a grant into a plugin package. A successful SDK or headless loader test does not certify a desktop client or authorize a release.
+This is an Internal QA pre-release candidate. Exact source and package hashes are recorded in the release manifests. Use an isolated POSIX account and a disposable Hub. Extract one verified archive per folder and run python3 -I install.py. Bind one registered repository and conversation in Connections as host admin after verifying GitHub HEAD within 60 seconds. Test and apply the grant in Connections. Revoke before removing the MCP entry and directory. Never copy a grant into a plugin package. A successful SDK or headless loader test does not certify a desktop client or authorize a release.
