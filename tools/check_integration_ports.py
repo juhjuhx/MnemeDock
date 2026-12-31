@@ -51,7 +51,7 @@ class MCP(BaseHTTPRequestHandler):
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 with (
-    tempfile.TemporaryDirectory(dir="/private/tmp") as tmp,
+    tempfile.TemporaryDirectory() as tmp,
     ThreadingHTTPServer(("127.0.0.1", 0), MCP) as mcp,
     sync_playwright() as pw,
 ):
