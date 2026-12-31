@@ -45,8 +45,9 @@ def mac(tmp, output, qa):
     res = contents / 'Resources'
     host = res / 'host'
     host.mkdir(parents=True)
-    for name in ('hub launch dock_registry dock_bridge dock_transport capabilities ledger policy dispatch continuity portal lab workspace operator_sources operator_probe operator_capabilities operator_origin operator_check operator_proof operator_skills operator_notes personal_memory integration_ports').split():
+    for name in ('hub launch dock_registry dock_bridge dock_transport capabilities ledger policy dispatch continuity portal lab workspace operator_sources operator_probe operator_capabilities operator_origin operator_check operator_proof operator_skills operator_notes personal_memory integration_ports dhc_bridge').split():
         shutil.copy(ROOT / (name+'.py'),host)
+    shutil.copytree(ROOT/'integrations'/'dhc',host/'integrations'/'dhc')
     for name in ['index.html','app.webmanifest','dock.svg']:
         shutil.copy(ROOT/name,host)
     shutil.copy(APP/'host.py',host)
