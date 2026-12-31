@@ -1,6 +1,21 @@
-# QR 2 · [PR #9](https://github.com/juhjuhx/MnemeDock/pull/9/checks)
+# R09-FINAL · v0.5.1-r09.2 設備與運行報告
 
-M1 以 R7、R8 合成服務完成原生登入、收件匣雙擊、附件取消與重選、下載和草稿。Android 模擬器已送件並讀回真模型結果。撤銷舊斷言及掃描逾時見已知限制。實體 Android、Windows、Linux、iOS、實際 SSH、睡眠、換網、長時運行、升降版與真 Agent 均 NOT_EXECUTED。 以候選 SHA 對照 Actions 與預發行說明。
+來源、平台套件雜湊和 runner 結果以 [PR #19](https://github.com/juhjuhx/MnemeDock/pull/19/checks) 最新 head 與發行 manifest 為準。以下區分 CI、隔離本機操作及實體設備。
+
+| 範圍 | 狀態 | 實際證據 | 未能證明的事項 |
+|---|---|---|---|
+| Native Client 五平台 CI | PASS | 同 SHA 的 macOS、Android、Windows、Linux、iOS Simulator install/launch/smoke/remove jobs | 非實體設備的日常網路、睡眠與換網表現 |
+| M1 隔離原生驗收 | PASS | `python3 app/build.py verify` 以合成資料驗隔離 Hub、附件、下載、連線與回讀 | 不代表正式 R8 已由本候選 App 接管 |
+| 桌面/窄螢幕瀏覽器 | PASS | Playwright 1440px 桌面與 390px 窄觸控合成旅程；四張本機畫面證據 | 不代表 Android 實體瀏覽器 |
+| Android Emulator | PASS | 同 SHA 安裝、開啟、重開和配對 UI smoke | Android 實體相機、權限背景恢復與真私網 NOT_EXECUTED |
+| Windows/Linux hosted runners | PASS | 安裝、啟動/頁面 smoke 及移除 | 實體電腦、所有發行版和使用者帳戶 NOT_EXECUTED |
+| iOS Simulator | PASS | Simulator 安裝、啟動、恢復與截圖 | 實體 iPhone、簽章及網路授權 NOT_EXECUTED |
+| A770、跨機 SSH、72 小時、正式升降版 | NOT_EXECUTED | 本輪沒有使用這些設備或正式資料 | 不以模擬器或替身補算 |
+
+## 模型路由探測
+
+已在現有本機 Magpie 路由上做一次短合成請求，HTTP 200 且回報模型與請求指定值一致。呼叫數為 1。既有 R8 UI 顯示相同聊天路由。沒有在 R8 UI 送出新對話，沒有修改正式 Hub/Magpie 設定，也沒有證明完整 AI 工作流、帳戶免費條件或實際費用。沒有重送或工單 executor 呼叫。
+
 
 ## 以下是歷史紀錄
 

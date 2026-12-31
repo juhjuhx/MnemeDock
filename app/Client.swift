@@ -139,6 +139,7 @@ import UIKit
         case 2: testing=false;client.home();status.stringValue="已斷線，原工作仍保留"
         case 3: testing=true;client.home();run("start")
         case 4: if testing { run("stop") }
+        case 6: client.gateway.phone.devices()
         default: daily()
         }
     }
@@ -189,7 +190,7 @@ import UIKit
         let settingsMenu=NSMenu(title:"設定")
         menu.addItem(options)
         options.submenu=settingsMenu
-        for (i,title) in ["配對手機","撤銷手機","斷線","啟動隔離測試","停止隔離測試","回到工作台"].enumerated() {
+        for (i,title) in ["配對手機","撤銷手機","斷線","啟動隔離測試","停止隔離測試","回到工作台","已配對裝置"].enumerated() {
             let item=settingsMenu.addItem(withTitle:title,action:#selector(settings(_:)),keyEquivalent:"")
             item.target=self;item.tag=i
         }

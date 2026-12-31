@@ -24,7 +24,7 @@ form input{margin:3px 0}form button,#new,#assess{background:#12594b;color:white;
 #tools{gap:6px;margin:0 0 8px;flex-wrap:wrap}#tools button,article button{padding:5px 10px;font-size:13px}
 article{line-height:1.8;margin:20px 0;padding-bottom:17px;border-bottom:1px solid #ecf0ed}article p{white-space:pre-wrap}
 #out.chat article>p:first-child{background:#e7f0ea;padding:10px 17px;border-radius:18px 18px 4px 18px;margin-left:auto;width:fit-content;max-width:86%}
-article button{margin:5px 6px 5px 0}article small{display:block}article label{display:flex;gap:8px}article label input{width:18px}article label:has(:checked){text-decoration:line-through;color:#677b74}
+article button{margin:5px 6px 5px 0}article small{display:block}article label{display:flex;gap:8px}article label input{width:18px}article label:has(input[type=checkbox]:checked){text-decoration:line-through;color:#677b74}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf2ef;padding:12px;border-radius:13px;font-size:14px}pre:empty{display:none}
 pre.code{background:#172b2b;color:#ecf4f2;overflow:auto;white-space:pre}a{color:#126556}
 #studio textarea{min-height:38vh}#studio .row{flex-wrap:wrap;margin-top:10px}
@@ -211,6 +211,17 @@ dialog.op-console {
   --op-error:#f4a79b;--op-focus:#8cb8ff}
 }
 
+
+.plugin-grid{display:grid;grid-template-columns:repeat(2,minmax(280px,1fr));gap:12px}
+.plugin-grid select{width:100%;min-height:44px;max-width:100%}
+.plugin-grid article{margin:0;padding:16px;border:1px solid currentColor;border-radius:14px;min-width:0;overflow-wrap:anywhere}
+.plugin-grid button,.plugin-grid summary,.plugin-grid input{min-height:44px;cursor:pointer}
+.plugin-grid input{width:100%;min-width:0;cursor:text}
+.plugin-grid summary{line-height:44px}
+.plugin-grid article>div:last-child{display:flex;gap:6px;flex-wrap:wrap}
+.plugin-grid :focus-visible{outline:2px solid currentColor}
+@media(max-width:760px){.plugin-grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.plugin-grid *{transition:none;animation:none}}
 </style>
 <aside><header><img src="/dock.svg" alt=""><b>MnemeDock</b><button id="dismiss">返回</button></header>
 <button id="new">＋ 新對話</button><nav></nav><small id="state" role="status">尚未連線</small><div id="repos"></div><div class="shortcuts"><button id="connections">連線</button><button id="fold" aria-expanded="true">證據欄</button><button id="workers">執行器</button><button id="profile" hidden>個人記憶</button></div>
@@ -1297,6 +1308,102 @@ window.addEventListener('operatorchange',event=>{
 ;
 /* Owner credentials and endpoint configuration never cross this UI boundary. */
 ;(() => {
+function grantUI(details,item,projects,threads,off,submit) {
+  const tips=add(details,'details')
+  add(tips,'summary','安裝與配置指引')
+  add(tips,'p','解壓 '+item.id+'.zip，按包內 README 安裝，使用同一台主機的 MCP 設定。授權只可查本插件工單與送交草稿。')
+  if(item.id==='mirasim')add(tips,'p','Mirasim 設定 → Plugins → Add → A custom MCP server。僅在指定工作區使用 .mcp.json 的本機命令，不提供授權檔。')
+  if(item.bound){
+    add(details,'p','已綁定對話 '+item.conversation+' · '+item.base)
+    return
+  }
+  if(off||!projects.length||!threads.length){
+    add(details,'p',off?'限主機管理員':'需要已登記的專案和未封存對話')
+    return
+  }
+  const select=(name,items)=>{
+    const label=add(details,'label',name)
+    const field=add(label,'select')
+    field.setAttribute('aria-label',name)
+    for(const text of items)field.add(new Option(text))
+    return field
+  }
+  const repo=select('登記專案',projects)
+  const thread=select('綁定對話',threads.map(t=>t.name+' · '+t.id))
+  const proof=add(details,'p','請先核對 GitHub 最新版本')
+  proof.setAttribute('role','status')
+  const verify=add(details,'button','核對版本')
+  const bind=add(details,'button','初始化／綁定')
+  let base=''
+  bind.disabled=true
+  thread.onchange=repo.onchange=()=>{base='';bind.disabled=true;proof.textContent='請重新核對版本'}
+  verify.onclick=async()=>{
+    const workspace=repo.value
+    if(!confirm('向 GitHub 查詢 '+workspace+' 的 HEAD？只傳專案名稱。'))return
+    verify.disabled=thread.disabled=repo.disabled=bind.disabled=true
+    proof.textContent='核對中…'
+    try{
+      const r=await submit('verify',{workspace,conversation:threads[thread.selectedIndex].id,confirmed:true})
+      base=r?.status==='OK'?r.base:''
+      proof.textContent=base?'60 秒內確認 · '+base:r?.status||'無法核對'
+      bind.disabled=!base
+    }finally{verify.disabled=thread.disabled=repo.disabled=false}
+  }
+  bind.onclick=async()=>{
+    const workspace=repo.value,conversation=threads[thread.selectedIndex].id
+    if(!base||!confirm([item.name,item.host,workspace,base,conversation,'僅限查單與草稿。確定綁定？'].join('\n')))return
+    bind.disabled=true
+    await submit('bind',{workspace,base,conversation,confirmed:true})
+    bind.disabled=false
+  }
+}
+
+async function hostCards(rows, api, readonly) {
+  const grid = rows; if (!grid) return
+  grid.replaceChildren()
+  let live = document.getElementById("host-live")
+  if (!live) { live = document.createElement("div"); live.id = "host-live"; live.setAttribute("aria-live", "polite"); grid.before(live) }
+  let busy = false
+  const { admin, items, projects, threads } = await api("plugins", { action: "list" })
+  const off = readonly || !admin
+  const L = { probe: "測試", apply: "套用", disable: "停用", restore: "回復", revoke: "撤銷" }
+  const write = a => a !== "probe"
+  const F = (id, lab, el) => { const f = document.createElement("div"); const l = document.createElement("label"); l.htmlFor = id; l.textContent = lab; el.id = id; f.appendChild(l); f.appendChild(el); return f }
+  for (const it of items.slice(0, 5)) {
+    const art = document.createElement("article"); art.tabIndex = -1; art.dataset.id = it.id
+    const h = document.createElement("h2"); h.textContent = it.name; art.appendChild(h)
+    add(art,'div',it.role+' · '+(it.port?'127.0.0.1:'+it.port:'stdio · 無埠'),'op-meta')
+    add(art,'p',(it.enabled?'● ':'○ ')+it.status)
+    add(art,'small',[it.version,it.checked].filter(Boolean).join(' · '))
+    if(it.workspace)add(art,'div','工作區 · '+it.workspace,'op-meta')
+    const d = document.createElement("details"); const s = document.createElement("summary"); s.textContent = "設定"; d.appendChild(s)
+    const pid = it.id + "-"
+    const hostIn = document.createElement("input"); hostIn.maxLength = 32; hostIn.pattern = "[0-9a-f]{32}"; hostIn.placeholder = "32hex"; hostIn.value = it.host || ""; d.appendChild(F(pid + "host", "主機", hostIn))
+    const wsIn = document.createElement("input"); wsIn.placeholder = "owner/repo"; wsIn.value = it.workspace || ""; d.appendChild(F(pid + "ws", "工作區", wsIn))
+    add(d,"p","先安裝對應插件，再由主機綁定已登記的工作區。")
+    let pIn
+    if (it.protocol === "http") { pIn = document.createElement("input"); pIn.type = "number"; pIn.value = it.port || ""; d.appendChild(F(pid + "port", "埠", pIn)) } else { const t = document.createElement("div"); t.textContent = "stdio"; d.appendChild(t) }
+    const bar = document.createElement("div"); const btns = []
+    const run = async (a,extra={}) => {
+      if (busy) return
+      if (L[a] && write(a) && !confirm(`確定要${L[a]}「${it.name}」？`)) return
+      busy = true; btns.forEach(b => b.disabled = true)
+      try {
+        const res = await api("plugins", { action: a, id: it.id, revision: it.revision, workspace: wsIn.value, port: it.protocol === "http" ? (Number(pIn.value) || null) : null, peer: hostIn.value, ...extra })
+        if(a==="verify")return res
+        live.textContent = String(res.status || "")
+        if (!rows.isConnected || !["已綁定","已套用","已撤銷","已停用","本機授權有效"].some(x=>res.status.startsWith(x))) return
+        await hostCards(rows, api, readonly)
+        const n = grid.querySelector(`article[data-id="${it.id}"]`)
+        if (n) n.focus()
+      } catch {live.textContent="連線中斷，請查詢狀態，未自動重送"} finally { busy = false; btns.forEach(b => b.disabled = off) }
+    }
+    grantUI(d,it,projects,threads,off,run)
+    for (const a of Object.keys(L)) { const b = document.createElement("button"); b.textContent = L[a]; b.disabled = off; b.onclick = () => run(a); btns.push(b); bar.appendChild(b) }
+    art.appendChild(d); art.appendChild(bar); grid.appendChild(art)
+  }
+}
+
  const roles={chat:'聊天',review:'審查',build:'施工'}
  const states={OK:'已完成',UNCHECKED:'尚未核對',STALE:'已過期',UNAVAILABLE:'無法使用',
   INSTALLED:'已安裝，尚未驗證登入',NOT_INSTALLED:'未安裝',NOT_CONFIGURED:'未設定',
@@ -1356,7 +1463,7 @@ window.addEventListener('operatorchange',event=>{
    tools.replaceChildren()
    if(!picker){
     const tabs=add(tools,'div','','op-group')
-    for(const [id,name] of [['connections','模型來源'],['executors','執行器']]){
+    for(const [id,name] of [['connections','模型來源'],['executors','執行器'],['plugins','宿主插件'],['ports','擴充介面']]){
      const b=button(tabs,name,()=>{
       if(locked||id===tab)return
       tab=id;query='';offset=0;controls();load()
@@ -1365,6 +1472,8 @@ window.addEventListener('operatorchange',event=>{
      if(tab===id)b.focus()
     }
    }
+   if(tab==='plugins'){add(tools,'p','測試只核對本機授權及 Magpie 目錄，不送出對話。','op-meta');return}
+   if(tab==='ports'){add(tools,'p','設定本機 MCP HTTP 介面。探測只讀取工具清單，不執行工具。','op-meta');return}
    if(tab==='executors'){
     add(tools,'p','偵測只核對工具與版本，不執行任務或登入。選擇只影響新草稿。','op-meta')
     button(tools,'重新偵測',()=>load())
@@ -1540,6 +1649,59 @@ window.addEventListener('operatorchange',event=>{
    rows.replaceChildren();page.replaceChildren()
    say(action==='probe'?'測試中，請勿重送…':'讀取中…')
    try{
+    if(tab==='ports'){
+     const data=await api('integration_ports',{action:'list'})
+     if(ticket!==epoch||!modal.open)return
+     const admin=data.admin&&!readonly
+     const grid=add(rows,'div','','plugin-grid')
+     if(admin){
+      const form=add(rows,'form','','op-flex')
+      const name=add(form,'input');name.placeholder='介面名稱';name.maxLength=48;name.required=true
+      name.setAttribute('aria-label','介面名稱')
+      const port=add(form,'input');port.type='number';port.min='1024';port.max='65535'
+      port.placeholder='本機 MCP 埠';port.required=true;port.setAttribute('aria-label','本機 MCP 埠')
+      const submit=add(form,'button','新增介面');submit.type='submit'
+      form.onsubmit=async e=>{
+       e.preventDefault()
+       if(!confirm('新增本機 MCP 介面？不會立即連線。'))return
+       await portAction('add',{label:name.value,port:Number(port.value)})
+      }
+     }
+     async function portAction(action,extra){
+      if(locked)return
+      locked=true;content.inert=true
+      try{
+       const res=await api('integration_ports',{action,confirmed:true,...extra})
+       locked=false;content.inert=false
+       await load()
+       if(res.status!=='OK')say(label(res.status)+'，請重新讀取。',true)
+      }catch{say('結果未明，請重新讀取，未自動重送。',true)}
+      finally{locked=false;content.inert=false}
+     }
+     for(const item of data.items||[]){
+      const card=add(grid,'article')
+      add(card,'h2',item.label)
+      add(card,'p','127.0.0.1:'+item.port+'/mcp · '+(item.enabled?'啟用':'停用'),'op-meta')
+      add(card,'p',item.receipt?label(item.receipt.status)+' · '+(item.receipt.tools||[]).join('、'):'尚未探測')
+      const bar=add(card,'div')
+      const act=(action,title)=>button(bar,title,()=>{
+       if(confirm(title+'「'+item.label+'」？'))
+        portAction(action,{id:item.id,revision:item.revision})
+      }).disabled=!admin
+      if(item.enabled)act('probe','探測工具清單')
+      act(item.enabled?'disable':'enable',item.enabled?'停用':'啟用')
+      act('remove','移除')
+     }
+     if(!(data.items||[]).length)add(rows,'p','尚無自訂介面。既有五種宿主設定不受影響。')
+     if(ticket===epoch)say(admin?'':'僅主機管理員可設定介面。')
+     return
+    }
+    if(tab==='plugins'){
+     const grid=add(rows,'div','','plugin-grid')
+     await hostCards(grid,api,readonly)
+     if(ticket===epoch)say(readonly?'唯讀':'')
+     return
+    }
     const data=await api(worker?'executors':'sources',{action,...(worker?{}:{mode,query,offset,source}),...args})
     if(ticket!==epoch||!modal.open)return
     if(data.status!=='OK'){

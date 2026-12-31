@@ -1,0 +1,9 @@
+[
+ {"method":"capabilities","request":{"contract":"mnemedock.dhc.bridge","version":1},"response":{"version":1,"methods":["draft","dispatch","status","receipt","cancel"]}},
+ {"method":"draft","request":{"operation_id":"11111111111111111111111111111111","correlation_id":"22222222222222222222222222222222","goal":"synthetic read-only task"},"response":{"dhc_job_id":"fixture-job-1","state":"DRAFT"}},
+ {"method":"draft","request":{"operation_id":"11111111111111111111111111111111","correlation_id":"22222222222222222222222222222222","goal":"synthetic read-only task"},"response":{"dhc_job_id":"fixture-job-1","state":"DRAFT"}},
+ {"method":"dispatch","request":{"operation_id":"11111111111111111111111111111111","correlation_id":"22222222222222222222222222222222","dhc_job_id":"fixture-job-1","approval_ref":"synthetic-host-approval-1"},"response":{"dhc_job_id":"fixture-job-1","state":"ACCEPTED"}},
+ {"method":"status","request":{"operation_id":"11111111111111111111111111111111","correlation_id":"22222222222222222222222222222222","dhc_job_id":"fixture-job-1"},"response":{"dhc_job_id":"fixture-job-1","state":"COMPLETED"}},
+ {"method":"receipt","request":{"operation_id":"11111111111111111111111111111111","correlation_id":"22222222222222222222222222222222","dhc_job_id":"fixture-job-1"},"response":{"dhc_job_id":"fixture-job-1","state":"COMPLETED","result":{"summary":"synthetic"},"evidence":["fixture://result/1"]}},
+ {"method":"cancel","request":{"operation_id":"33333333333333333333333333333333","correlation_id":"22222222222222222222222222222222","dhc_job_id":"fixture-job-2"},"response":{"dhc_job_id":"fixture-job-2","state":"CANCELLED"}}
+]

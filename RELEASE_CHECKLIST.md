@@ -1,8 +1,18 @@
-# QR 2 · [PR #9](https://github.com/juhjuhx/MnemeDock/pull/9/checks)
+# R09-FINAL · v0.5.1-r09.2 內測預發行檢查
 
-僅授權測試預發行。核對 manifest.source、五平台安裝及啟動、SHA256SUMS、掃描私密內容、附安裝及回退指南。保留 QR 1。禁止 Stable、合併及替換 Hub。 以候選 SHA 對照 Actions 與預發行說明。
+## 當前閘門
 
-## 以下是歷史紀錄
+- [x] Owner 已授權推送候選、依最新同 SHA 驗收結果整合 main，並建立內測預發行。
+- [x] 保留 v0.5.0-r09.1 和 QR 1 等舊預發行作回退參考。
+- [ ] 只在 PR #19 最新 head SHA 的全部 required checks 通過後整合。
+- [ ] Release 資產須與候選 manifest、SHA256SUMS、source bundle 對上，且掃描沒有 token、私鑰、私人資料庫或原始敏感 log。
+- [ ] 發行頁與文件要明示 Android/Windows/Linux 實體設備、iPhone、A770、正式簽章、公證及長時間穩定性仍未驗。
+- [ ] Stable release、商店發布及商業散布保持 HOLD。
+
+候選目前以 Internal QA pre-release 交付。它不會替換正式 Hub，也不授予外部宿主或執行器額外權限。真模型的短探測不等於全工作流、免費用量保證或付費授權。
+
+
+## 歷史發行門檻紀錄（不代表本候選狀態）
 
 # 發行檢查
 

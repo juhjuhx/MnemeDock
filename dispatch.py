@@ -181,10 +181,10 @@ class DirectRunner:
     """Run the direct CLI in its own POSIX session, retaining the run interface."""
 
     @staticmethod
-    def run(argv, *, env, timeout, check=False):
+    def run(argv, *, env, timeout, check=False, cwd=None):
         if os.name!='posix':
-            return subprocess.run(argv,env=env,timeout=timeout,check=check)
-        with subprocess.Popen(argv,env=env,start_new_session=True) as proc:
+            return subprocess.run(argv,env=env,timeout=timeout,check=check,cwd=cwd)
+        with subprocess.Popen(argv,env=env,start_new_session=True,cwd=cwd) as proc:
             try:
                 code=proc.wait(timeout=timeout)
             except BaseException:

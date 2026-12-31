@@ -51,6 +51,8 @@ def ledger():
         continuity.migrate(db)
         operator_sources.migrate(db)
         operator_probe.migrate(db)
+        import integration_ports
+        integration_ports.migrate(db)
         yield db
 
 
@@ -210,6 +212,15 @@ def repeat_draft(conversation,source):
 
 def reserve(key, direct=False, expected="DRAFT"):
     with ledger() as db:
+        db.execute('BEGIN IMMEDIATE')
+        row=db.execute('SELECT payload FROM jobs WHERE id=?',(key,)).fetchone()
+        if row and 'bridge' in (job:=json.loads(row[0])):
+            import dock_registry
+            if (not direct or not dispatch.intact(db,key) or not dock_registry.can_launch(db,job)
+                    or operator_sources.roles(db)['build']!=job['build_route']
+                    or not operator_sources.usable(db,job['build_route'])
+                    or not operator_probe.enabled(db,'opencode')):
+                return False
         return db.execute("""UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE', receipt=?
             WHERE id=? AND state=? AND state IN ('DRAFT','REQUESTED')
             AND NOT EXISTS (SELECT 1 FROM gates WHERE gates.job=jobs.id AND phase IN ('WAITING','APPROVED')
@@ -269,6 +280,11 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
         raise ValueError('Use the dedicated host-only diagnostic')
     if snapshot(job) != key:
         raise ValueError('Job changed')
+    if 'bridge' in job:
+        import dock_registry
+        with ledger() as db:
+            if not direct or armed or not dock_registry.can_launch(db,job):
+                raise ValueError('Plugin draft requires direct host approval and an authorized free route')
     if job['worker'] != (os.getenv('DOCK_AGENT','opencode') if direct else 'opencode'):
         raise ValueError('Worker changed. Prepare a fresh draft.')
     model=routes()['build'] if direct else None
@@ -290,6 +306,8 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
 
     def unchanged():
         with ledger() as db:
+            if 'bridge' in job and not dock_registry.can_launch(db,job):
+                return False
             if not operator_probe.enabled(db,job['worker'] if direct else 'orca'):
                 return False
             if direct and not operator_sources.usable(db,model):
@@ -322,20 +340,23 @@ def launch(key, direct=False, queued=False, armed=False, share_patch=False):
     elif (queued and row[1]!='REQUESTED') or not reserve(key,direct,row[1]):
         raise ValueError('Already attempted. Inspect Orca before doing anything else.')
     if direct:
-        prompt=studio.skill_context(job['goal'])+'\nOnly produce a local patch. No push, merge, release or deployment. '+row[0]
+        prompt=('' if 'bridge' in job else studio.skill_context(job['goal']))+'\nOnly produce a local patch. No push, merge, release or deployment. '+row[0]
         env={k:v for k,v in os.environ.items() if k in
              ('HOME','USER','PATH','LANG','TERM','TMPDIR','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_STATE_HOME')}
         if job['worker']=='opencode':
             import sys
             config=dict(compaction=dict(auto=True))
-            if os.getenv('DOCK_MCP')=='yes':
+            if 'bridge' not in job and os.getenv('DOCK_MCP')=='yes':
                 config['mcp']={'dock':dict(type='local',command=[sys.executable,str(Path(__file__).resolve().with_name('dock_mcp.py'))],
                         environment={'DOCK_MCP':'yes','DOCK_MCP_SEARCH':os.getenv('DOCK_MCP_SEARCH','no')},enabled=True)}
             env['OPENCODE_CONFIG_CONTENT']=pack(config)
         import time
         start=time.monotonic()
         try:
-            proc=subprocess.run([*route,prompt],env=env,timeout=1800,check=False)
+            if 'bridge' in job:
+                proc=dock_registry.run_isolated(subprocess,route,prompt,job)
+            else:
+                proc=subprocess.run([*route,prompt],env=env,timeout=1800,check=False)
         except (OSError,SubprocessError,KeyboardInterrupt):
             with ledger() as db:
                 dispatch.record(db,key,'UNKNOWN_EXTERNAL_STATE')
@@ -793,6 +814,9 @@ class UI(BaseHTTPRequestHandler):
 
     def do_POST(self):
         authority=getattr(self.server,'authority','127.0.0.1:8435')
+        if self.path == '/bridge/v1':
+            import dock_registry
+            return dock_registry.http(self,authority,ledger,_insert_draft)
         if (self.path != '/api' or self.headers.get('Host') != authority
             or self.headers.get('Origin') != 'http://'+authority
             or not secrets.compare_digest(self.headers.get('Authorization','').encode(),self.server.key)):
@@ -809,6 +833,25 @@ class UI(BaseHTTPRequestHandler):
                         return self.send_error(403)
             cid=obj.get('conversation')
             readonly=os.getenv('DOCK_READ_ONLY')=='yes'
+            if op=='integration_ports':
+                if not obj.get('host'):
+                    return self.send_error(403)
+                import integration_ports
+                with ledger() as db:
+                    result=integration_ports.handle(db,obj,operator_sources._admin(),readonly)
+                return self.send(pack(result))
+            if op=='plugins':
+                if not obj.get('host'):
+                    return self.send_error(403)
+                if obj.get('action')!='list' and (readonly or os.getenv('DOCK_OPERATOR_ADMIN')!='yes'):
+                    return self.send(pack(dict(status='READ_ONLY')))
+                import dock_registry
+                verified=None
+                if obj.get('action')=='verify':
+                    verified=dock_registry.verify(obj,run,ledger)
+                with ledger() as db:
+                    result=dock_registry.manage(db,obj,verified)
+                return self.send(pack(result))
             if op in ('sources','executors','edit_thread','context_preview','profile_memory'):
                 if not obj.get('host'):
                     return self.send_error(403)

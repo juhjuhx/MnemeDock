@@ -1,5 +1,7 @@
 # QR 2 驗收與交接
 
+> 此頁保留 QR 2 原始版驗收契約。現行 R09-FINAL 候選與實際證據請看 [PR #19](https://github.com/juhjuhx/MnemeDock/pull/19)、[R09-FINAL](R09-FINAL.md)、[BUILD_REPORT.md](../BUILD_REPORT.md) 和 [DEVICE_TEST_REPORT.md](../DEVICE_TEST_REPORT.md)。QR 2 歷史條件不代表目前實體裝置或真實 Agent 已驗。
+
 固定回退點 [QR 1](https://github.com/juhjuhx/MnemeDock/releases/tag/v0.1.0-qr.1) 為 9ebd0e2aab3dd6faa5978babb7701329b03c051d。#9 以 #8 分支為基底。先取完整 Git 歷史，核對預發行標籤和 manifest 的 source，再於乾淨 checkout 操作。裝置僅連自己的主機。
 
 ## 能力與責任

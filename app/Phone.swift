@@ -101,9 +101,35 @@ import CoreImage
             else { Mac.delegate.status.stringValue="手機直連未啟用 · 請連上同一個私人網路再配對" }
         }
         else if line=="paired" {
-            if let sheet=alert?.window { sheet.sheetParent?.endSheet(sheet) }
-            Mac.delegate.status.stringValue="已配對一部手機 · 可存草稿"
+            let sheet=alert?.window
+            alert=nil
+            if let sheet { sheet.sheetParent?.endSheet(sheet) }
+            Mac.delegate.status.stringValue="邀請已使用 · 已配對一部手機 · 可存草稿"
         } else if line.hasPrefix("MD3:") { show(line) }
+    }
+    func devices() {
+        guard alert == nil, Mac.delegate.window.attachedSheet == nil else { return }
+        let entry = try? String(contentsOf:folder.appendingPathComponent("device"),encoding:.utf8)
+        let saved = entry != nil
+        let scope = entry?.hasPrefix("MD3:") == true ? "可讀回及提交待批准草稿" : "舊版唯讀，請重新配對"
+        let sheet = NSAlert()
+        sheet.messageText = saved ? "已授權 1 部手機" : "尚未配對手機"
+        sheet.informativeText = saved ? "Android · \(scope)。重新連線只會恢復本機接收服務，手機仍需原授權。" : "請先載入對話，兩端連上同一私人網路後建立邀請。"
+        sheet.addButton(withTitle:"關閉")
+        sheet.addButton(withTitle:saved ? "重新連線" : "建立邀請")
+        if saved { sheet.addButton(withTitle:"撤銷手機") }
+        sheet.beginSheetModal(for:Mac.delegate.window) { [weak self] result in
+            guard let self else { return }
+            if result == .alertThirdButtonReturn { self.action(true) }
+            if result == .alertSecondButtonReturn {
+                if !saved { self.action(false); return }
+                do {
+                    try self.start()
+                    Mac.delegate.status.stringValue="正在核對手機連線…"
+                    self.send("status")
+                } catch { Mac.delegate.status.stringValue="請先在 Mac 登入並載入對話" }
+            }
+        }
     }
     func action(_ revoke:Bool) {
         if revoke {
@@ -159,10 +185,15 @@ import CoreImage
         dialog.accessoryView=NSImageView(image:image)
         dialog.addButton(withTitle:"關閉並作廢")
         dialog.beginSheetModal(for:Mac.delegate.window) { [weak self] _ in
-            if self?.alert === dialog { self?.alert=nil; self?.send("cancel") }
+            if self?.alert === dialog { self?.alert=nil; self?.send("cancel"); Mac.delegate.status.stringValue="邀請已取消" }
         }
         DispatchQueue.main.asyncAfter(deadline:.now()+60) { [weak self,weak dialog] in
-            if let dialog, self?.alert === dialog { dialog.window.sheetParent?.endSheet(dialog.window) }
+            if let dialog, self?.alert === dialog {
+                self?.alert=nil
+                self?.send("cancel")
+                dialog.window.sheetParent?.endSheet(dialog.window)
+                Mac.delegate.status.stringValue="邀請已到期 · 請重新建立"
+            }
         }
     }
 }

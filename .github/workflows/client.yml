@@ -3,7 +3,8 @@ on:
   pull_request:
   # Explicit fallback for repositories whose default branch has not registered dispatch.
   push:
-    branches: ['ci/qr2/**']
+    branches: ['ci/qr2/**', main]
+    tags: ['v0.5.1*']
   workflow_dispatch:
     inputs:
       sha:

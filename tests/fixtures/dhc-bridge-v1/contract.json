@@ -1,0 +1,25 @@
+{
+  "contract": "mnemedock.dhc.bridge",
+  "version": 1,
+  "deployment": "future-only",
+  "authority": {
+    "mnemedock": ["conversation", "approval", "job-ledger", "executor-receipt"],
+    "dhc": ["dhc-local-identity", "dhc-database", "dhc-executor-state"]
+  },
+  "methods": {
+    "capabilities": {"request": {"contract": "mnemedock.dhc.bridge", "version": 1}, "response": {"version": 1, "methods": ["draft", "dispatch", "status", "receipt", "cancel"]}},
+    "draft": {"request": {"operation_id": "hex-32", "correlation_id": "hex-32", "goal": "string"}, "response": {"dhc_job_id": "string", "state": "DRAFT"}},
+    "dispatch": {"request": {"operation_id": "hex-32", "correlation_id": "hex-32", "dhc_job_id": "string", "approval_ref": "string"}, "response": {"dhc_job_id": "string", "state": "ACCEPTED"}},
+    "status": {"request": {"operation_id": "hex-32", "correlation_id": "hex-32", "dhc_job_id": "string"}, "response": {"dhc_job_id": "string", "state": "DRAFT|ACCEPTED|RUNNING|UNKNOWN|COMPLETED|FAILED|CANCELLED"}},
+    "receipt": {"request": {"operation_id": "hex-32", "correlation_id": "hex-32", "dhc_job_id": "string"}, "response": {"dhc_job_id": "string", "state": "COMPLETED|FAILED|CANCELLED", "result": "bounded-json", "evidence": ["bounded-reference"]}},
+    "cancel": {"request": {"operation_id": "hex-32", "correlation_id": "hex-32", "dhc_job_id": "string"}, "response": {"dhc_job_id": "string", "state": "CANCELLED|RUNNING|COMPLETED|FAILED|UNKNOWN"}}
+  },
+  "invariants": [
+    "repeated operation_id returns the original DHC job and does not dispatch twice",
+    "correlation_id remains stable across reconnect and lookup",
+    "dispatch requires an explicit MnemeDock approval reference and never transfers private credentials",
+    "timeout returns UNKNOWN and clients query status with the same IDs instead of resending",
+    "cancel is a request; terminal or racing execution state is returned by status",
+    "each system keeps its own database, credentials, authorization, and private memory"
+  ]
+}
