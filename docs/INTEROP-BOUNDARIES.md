@@ -5,7 +5,7 @@ MnemeDock 的 Hub 是工單、授權與回執的唯一權威。UI 只經 Hub API
 
 ## 擴充介面
 
-在「連線 → 擴充介面」由主機管理員新增本機 MCP HTTP 埠，按「探測工具清單」
+在「連線 → 擴充介面」由主機管理員新增本機 MCP HTTP 埠。介面回歸可用 python3 tools/check_integration_ports.py <截圖目錄>，CI 會保留該截圖。，按「探測工具清單」
 才會連線。僅支援 127.0.0.1 的 /mcp Streamable HTTP，無憑證、無重新導向；
 需要 OAuth、遠端或 stdio 的服務需另寫 adapter，不會自動降級。探測只做
 initialize、initialized 和 tools/list，不執行 tools/call，也不代表宿主已可派工。
@@ -16,7 +16,6 @@ initialize、initialized 和 tools/list，不執行 tools/call，也不代表宿
 
 - 各 adapter 封裝協定、版本、能力、連線錯誤及生命週期；UI 不匯入宿主 SDK。
 - 對外派工仍經 Hub 的草稿、批准、執行與回執流程；只讀探測不授予執行權。
-- 未來 Rust Core DHC bridge 是預設停用的獨立 adapter。雙方各自管理資料與權限，
-  只交換版本化的工作描述、外部 ID、狀態與回執；不共用資料庫、金鑰或私人記憶。
-- 跨系統 operation ID 固定，逾時查同一 ID，不盲目重送。取消與重連需回讀
-  權威狀態；不支援的能力明確回報。此 bridge 尚未實作，不是本版發行門檻。
+- 未來 Rust Core DHC bridge 是預設停用的獨立 adapter。雙方各自管理資料、帳號、權限與私人記憶，禁止共用資料庫。
+- 固定的版本化契約見 [DHC Bridge v1](DHC-BRIDGE-V1.json)，fixture sequence 與回歸檢查位於 tests/fixtures/dhc-bridge-v1/ 和 test_dhc_contract.py。契約涵蓋 capabilities、draft、人工批准後 dispatch、status、receipt、cancel。operation ID 與 correlation ID 在重連時保持不變。
+- timeout 回 UNKNOWN，使用原 ID 查狀態，不自動重送。cancel 回報競態中的實際狀態。fixture 只驗證契約形狀與 ID 不變性，不連 DHC、不執行真派工。此 bridge 尚未接通，不是本版發行門檻。

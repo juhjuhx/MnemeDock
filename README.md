@@ -7,7 +7,9 @@
 
 </div>
 
-[五宿主候選與隔離驗收](docs/R09-FINAL.md) · 0.5.1 尚未發行。
+[五宿主候選與隔離驗收](docs/R09-FINAL.md) · [DHC v1 互通契約](docs/DHC-BRIDGE-V1.json) · 0.5.1 尚未發行。
+
+DHC bridge 目前未連通。版本化 fixture 展示 capabilities、草稿、批准後派工、狀態、回執及取消，兩端保留獨立資料和授權。
 
 ![MnemeDock architecture: devices reach one private Hub; only the host routes model calls and approves work.](docs/assets/device-hub.svg)
 
