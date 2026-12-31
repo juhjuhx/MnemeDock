@@ -5,7 +5,7 @@ MnemeDock 的 Hub 是工單、授權與回執的唯一權威。UI 只經 Hub API
 
 ## 擴充介面
 
-在「連線 → 擴充介面」由主機管理員新增本機 MCP HTTP 埠。介面回歸可用 python3 tools/check_integration_ports.py <截圖目錄>，CI 會保留該截圖。，按「探測工具清單」
+在「連線 → 擴充介面」由主機管理員新增本機 MCP HTTP 埠。介面回歸可用 python3 tools/check_integration_ports.py <截圖目錄>，CI 會保留該截圖。按「探測工具清單」
 才會連線。僅支援 127.0.0.1 的 /mcp Streamable HTTP，無憑證、無重新導向；
 需要 OAuth、遠端或 stdio 的服務需另寫 adapter，不會自動降級。探測只做
 initialize、initialized 和 tools/list，不執行 tools/call，也不代表宿主已可派工。
