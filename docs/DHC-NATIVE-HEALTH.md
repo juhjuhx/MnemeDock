@@ -1,0 +1,10 @@
+# Rust DHC native health-only probe
+
+Isolated preparatory slice following Issue #4 comment 8244419779 and existing #20 contract; no new bridge contract or fixture. Based on main, independent of active #19. Does not wire UI, create an integration profile, deploy anything, or execute DHC jobs.
+
+Verified upstream source (Rust work/r3 `fed5b59e51a870418c7683f56225a46bd4d93ecd`):
+- [http.rs L61–117, L625–638, L832–848](https://github.com/juhjuhx/DHC-CORE-Rust/blob/fed5b59e51a870418c7683f56225a46bd4d93ecd/crates/dhc-app/src/http.rs): native GET /api/v1/health returns status, version, environment, proof (null without challenge), schema_version. Host/Origin checked; owner token required for all other native routes. No bridge MCP/capabilities/draft/dispatch/same operation/correlation ID status/receipt endpoint.
+- Native tasks and turn cancel are not the versioned bridge contract; cannot safely substitute them. Native health is unauthenticated and only shape-checked, not proof of host identity. HEALTH_ONLY never means LIVE bridge.
+- `probe(port, enabled=True, expected_environment="trial")`: single request to 127.0.0.1 on an explicitly selected high port, no redirects, retries, tokens, challenge, proxy or arbitrary endpoint. Disabled by default. Explicit production selection is possible but not part of tests. Response fields strictly validated; mismatch fails closed without returning raw body.
+- Test command: `python3 -m unittest -b test_dhc_health_probe`. Local loopback fixture and mock timeout only; no true Rust runtime performed, no production connection. Keep fixture result distinct from LIVE.
+- After current R09 writer approves integration, separately reuse #20 integration profile and GUI with opt-in/disable, revision/host/scope checks. Display HEALTH_ONLY separately from bridge LIVE. Rust owner must implement a narrow versioned port that binds operation/correlation IDs, durable receipts and scope; require explicit approval and replay lookup before dispatch. No shared SQLite or credentials. UI/dispatch/same-ID execution and real endpoint remain NOT_EXECUTED/BLOCKED until then.
