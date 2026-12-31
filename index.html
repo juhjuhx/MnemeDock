@@ -195,6 +195,7 @@ dialog.op-console {
 .op-console .op-entry .op-primary{justify-self:start}
 .op-console .op-note:not(:empty){margin-top:12px;font-size:14px}
 .op-console .op-error{color:var(--op-error);font-weight:600}
+.op-console .op-dhc-result{max-height:10rem;overflow:auto;white-space:pre-wrap;word-break:break-word;margin:0}
 .op-console details summary{align-content:center}
 .op-console details button{display:block;width:100%;text-align:left;margin:4px 0}
 @media(max-width:700px){
@@ -1463,7 +1464,7 @@ async function hostCards(rows, api, readonly) {
    tools.replaceChildren()
    if(!picker){
     const tabs=add(tools,'div','','op-group')
-    for(const [id,name] of [['connections','模型來源'],['executors','執行器'],['plugins','宿主插件'],['ports','擴充介面']]){
+    for(const [id,name] of [['connections','模型來源'],['executors','執行器'],['plugins','宿主插件'],['ports','擴充介面'],['dhc','DHC Bridge']]){
      const b=button(tabs,name,()=>{
       if(locked||id===tab)return
       tab=id;query='';offset=0;controls();load()
@@ -1474,6 +1475,11 @@ async function hostCards(rows, api, readonly) {
    }
    if(tab==='plugins'){add(tools,'p','測試只核對本機授權及 Magpie 目錄，不送出對話。','op-meta');return}
    if(tab==='ports'){add(tools,'p','設定本機 MCP HTTP 介面。探測只讀取工具清單，不執行工具。','op-meta');return}
+   if(tab==='dhc'){
+    add(tools,'p','DHC 僅允許本機 loopback。健康檢查不代表 Bridge v1 已連通；逾時後只查狀態，不自動重送。','op-meta')
+    button(tools,'重新查詢 DHC 狀態',()=>load())
+    return
+   }
    if(tab==='executors'){
     add(tools,'p','偵測只核對工具與版本，不執行任務或登入。選擇只影響新草稿。','op-meta')
     button(tools,'重新偵測',()=>load())
@@ -1649,6 +1655,118 @@ async function hostCards(rows, api, readonly) {
    rows.replaceChildren();page.replaceChildren()
    say(action==='probe'?'測試中，請勿重送…':'讀取中…')
    try{
+    if(tab==='dhc'){
+     const data=await api('dhc_bridge',{action:'status'})
+     if(ticket!==epoch||!modal.open)return
+     const required=['draft','dispatch','status','receipt','cancel']
+     const methods=Array.isArray(data.capabilities?.methods)?data.capabilities.methods.filter(x=>typeof x==='string'):[]
+     const version=data.version??data.capabilities?.version
+     const live=data.status==='LIVE'&&data.enabled===true&&version===1&&required.every(x=>methods.includes(x))
+     const shown=data.status==='LIVE'&&!live?'HEALTH_ONLY':(data.status||'UNKNOWN')
+     const names={DISABLED:'已停用',NOT_CONFIGURED:'尚未設定',HEALTH_ONLY:'僅健康檢查，Bridge 尚未連通',LIVE:'Bridge v1 已連通',UNKNOWN:'狀態未明',UNAVAILABLE:'目前無法連線',ERROR:'檢查失敗'}
+     const errors={NOT_CONFIGURED:'尚未設定本機 DHC 資料位置或授權檔。',TOKEN_NOT_FOUND:'找不到本機 owner token，沒有讀取其他位置。',TOKEN_PERMISSION:'owner token 權限不符合要求。',AUTH_REQUIRED:'DHC 未接受本機授權。',HOST_REJECTED:'DHC 主機來源核對未通過。',ORIGIN_REJECTED:'DHC 來源核對未通過。',TIMEOUT:'連線逾時，請重新查詢。',UNAVAILABLE:'DHC loopback 目前沒有回應。',CONTRACT_MISMATCH:'DHC Bridge 版本或能力不符。',APPROVAL_REQUIRED:'請先在 MnemeDock 完成這張工單的批准。',FORBIDDEN:'此操作需要主機管理權限。',CONFIRMATION_REQUIRED:'請重新確認操作。',CONFLICT:'工單狀態已變更，請重新讀取。'}
+     const grid=add(rows,'div','','plugin-grid')
+     const card=add(grid,'article','','op-dhc-card')
+     card.setAttribute('aria-label','DHC Bridge 狀態')
+     add(card,'h3','DHC Bridge')
+     add(card,'p','狀態 · '+(names[shown]||'未回報'))
+     const endpoint=typeof data.endpoint==='string'&&/^127\.0\.0\.1:\d{1,5}$/.test(data.endpoint)?data.endpoint:'127.0.0.1:7788'
+     add(card,'p','本機端點 · '+endpoint,'op-meta')
+     if(shown==='HEALTH_ONLY')add(card,'p','健康檢查成功只表示服務有回應，不能據此宣告已連通，也不會派工。','op-error')
+     if(live)add(card,'p','已核對 Bridge v1 能力 · '+methods.join('、'),'op-meta')
+     if(data.error_code){
+      const code=/^[A-Z0-9_]{1,80}$/.test(String(data.error_code))?String(data.error_code):'ERROR'
+      add(card,'p',errors[code]||('錯誤代碼 · '+code),'op-error')
+     }
+     const job=data.job&&typeof data.job==='object'?data.job:null
+     if(job){
+      const box=add(card,'section','','op-info')
+      add(box,'h4','最近工單')
+      if(job.dhc_job_id)add(box,'p','DHC 工單 · '+String(job.dhc_job_id).slice(0,160))
+      if(job.state)add(box,'p','狀態 · '+({DRAFT:'待核准',ACCEPTED:'已接收',RUNNING:'執行中',UNKNOWN:'結果未明',COMPLETED:'已完成',FAILED:'失敗',CANCELLED:'已取消'}[job.state]||String(job.state).slice(0,80)))
+      if(job.operation_id)add(box,'p','操作 ID · '+String(job.operation_id).slice(0,64),'op-meta')
+      if(job.correlation_id)add(box,'p','關聯 ID · '+String(job.correlation_id).slice(0,64),'op-meta')
+      if(job.state==='UNKNOWN')add(box,'p',job.dhc_job_id?'結果未明。只查詢相同 ID 的狀態，不會自動重送。':'草稿建立結果未明。系統不會重送，需由 DHC 端以操作 ID 查核。','op-error')
+      if(job.mneme_job_id)add(box,'p','MnemeDock 工單 · '+String(job.mneme_job_id).slice(0,16),'op-meta')
+      if(job.mneme_state)add(box,'p','MnemeDock 狀態 · '+String(job.mneme_state).slice(0,80),'op-meta')
+      const receipt=job.receipt&&typeof job.receipt==='object'?job.receipt:null
+      if(receipt){
+       add(box,'p','執行回執 · '+String(receipt.state||job.state||'未回報').slice(0,80))
+       if(receipt.result!==undefined){
+        let summary=''
+        try{summary=typeof receipt.result==='string'?receipt.result:JSON.stringify(receipt.result)}catch{}
+        if(summary)add(box,'pre',summary.slice(0,4000),'op-dhc-result')
+       }
+       const evidence=Array.isArray(receipt.evidence)?receipt.evidence.filter(x=>typeof x==='string').slice(0,10):[]
+       for(const ref of evidence)add(box,'p','證據 · '+ref.slice(0,300),'op-meta')
+      }else add(box,'p','尚無完成回執。','op-meta')
+     }else add(card,'p','尚無 DHC 工單回執。','op-meta')
+     const bar=add(card,'div')
+     function action(name,text,extra={},confirmText=''){
+      const b=button(bar,text,async()=>{
+       if(locked)return
+       if(confirmText&&!confirm(confirmText))return
+       locked=true;content.inert=true
+       try{
+        const res=await api('dhc_bridge',{action:name,confirmed:true,...extra})
+        locked=false;content.inert=false
+        await load()
+        if(res.error_code)say(errors[res.error_code]||'DHC 操作未成功，請重新查詢。',true)
+        else if(['enable','disable'].includes(name)&&res.status&&res.status!=='OK'&&res.status!=='LIVE')say(names[res.status]||'設定未變更，請重新查詢。',true)
+        const focus=rows.querySelector('[data-dhc-action="refresh"]')
+        focus?.focus({preventScroll:true})
+       }catch{say('無法確認 DHC 操作結果。請查詢狀態，未自動重送。',true)}
+       finally{locked=false;content.inert=false}
+      })
+      b.dataset.dhcAction=name
+      return b
+     }
+     action('status','重新查詢狀態')
+     const refresh=bar.querySelector('[data-dhc-action="status"]')
+     if(refresh)refresh.dataset.dhcAction='refresh'
+     if(data.admin&&!readonly&&(data.configured===true||data.status==='DISABLED')){
+      if(data.enabled)action('disable','停用 DHC Bridge',{},'停用 DHC Bridge？現有工單不會被刪除。')
+      else action('enable','啟用 DHC Bridge',{},'啟用本機 DHC Bridge？只使用已設定的 loopback 與本機授權。')
+     }
+     if(job&&job.dhc_job_id&&job.operation_id&&job.correlation_id){
+      const ids={mneme_job_id:job.mneme_job_id,dhc_job_id:job.dhc_job_id,operation_id:job.operation_id,correlation_id:job.correlation_id}
+      action('status_job','查詢工單狀態',ids)
+      if(!job.receipt&&['COMPLETED','FAILED','CANCELLED'].includes(job.state))action('receipt','讀取執行回執',ids)
+      if(data.admin&&!readonly&&!['COMPLETED','FAILED','CANCELLED'].includes(job.state))action('cancel','請求取消',ids,'送出取消請求？DHC 會回報實際競態狀態。')
+      if(data.admin&&!readonly&&live&&job.state==='DRAFT'&&job.mneme_state==='REQUESTED')
+       action('dispatch','Hub 管理員批准並送交 DHC',ids,'由目前已登入且具 Hub 管理員權限的使用者確認，並將原內容送交 DHC 一次。結果不明時不會自動重送。')
+     }
+     if(data.admin&&!readonly&&live){
+      try{
+       const page=await api('jobs',{conversation:cid})
+       const candidates=(page.items||[]).filter(x=>x.state==='DRAFT'&&!x.receipt&&x.id!==job?.mneme_job_id)
+       if(candidates.length){
+        const field=add(card,'label','選擇現有 MnemeDock 草稿')
+        const pick=add(field,'select');pick.setAttribute('aria-label','選擇要建立 DHC 草稿的 MnemeDock 工單')
+        pick.add(new Option('請選擇一張草稿',''))
+        for(const item of candidates){
+         let goal=''
+         try{goal=JSON.parse(item.payload||'{}').goal||''}catch{}
+         pick.add(new Option((String(goal).replace(/\s+/g,' ').slice(0,72)||'未命名草稿')+' · '+String(item.id).slice(0,8),item.id))
+        }
+        const create=button(card,'建立 DHC 草稿',async()=>{
+         const selected=candidates.find(x=>x.id===pick.value)
+         if(!selected)return say('請先選擇一張 MnemeDock 草稿。',true)
+         let goal=''
+         try{goal=JSON.parse(selected.payload||'{}').goal||''}catch{}
+         if(!confirm('只將這段任務內容建立為 DHC 草稿，不會派工。\n\n'+String(goal).slice(0,600)))return
+         locked=true;content.inert=true
+         try{const res=await api('dhc_bridge',{action:'draft',job_id:selected.id,confirmed:true});locked=false;content.inert=false;await load();if(res.error_code)say(errors[res.error_code]||'草稿未建立，請重新查詢。',true)}
+         catch{say('無法確認草稿結果。請重新查詢，不會自動重送。',true)}
+         finally{locked=false;content.inert=false}
+        })
+        create.disabled=locked
+       }
+      }catch{}
+     }
+     if(ticket===epoch)say(readonly?'唯讀模式。可讀取狀態，不可變更設定。':'')
+     return
+    }
     if(tab==='ports'){
      const data=await api('integration_ports',{action:'list'})
      if(ticket!==epoch||!modal.open)return
