@@ -1,4 +1,5 @@
 import json
+import io
 import sqlite3
 import threading
 import unittest
@@ -71,3 +72,18 @@ class PortsTest(unittest.TestCase):
         self.assertEqual(self.act("add", label="http://other", port=1234)["status"], "INVALID")
         self.assertEqual(self.act("list")["items"], [])
         self.assertFalse(MCP.calls)
+
+    def test_sse_stops_at_matching_response(self):
+        class Stream:
+            status = 200
+            def __init__(self):
+                self.body = io.BytesIO(
+                    b'data: {"id":99,"result":{}}\n\n'
+                    b'data: {"id":2,"result":{"tools":[]}}\n\n')
+            def getheader(self, name, default=""):
+                return "text/event-stream"
+            def readline(self, size):
+                if self.body.tell() == len(self.body.getvalue()):
+                    raise AssertionError("must not wait for the stream to close")
+                return self.body.readline(size)
+        self.assertEqual(ports._reply(Stream(), 2), {"tools": []})

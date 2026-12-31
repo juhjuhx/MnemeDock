@@ -32,13 +32,29 @@ def _label(value):
 def _reply(response, request_id):
     if response.status != 200:
         raise ValueError("HTTP " + str(response.status))
-    data = response.read(262145)
-    if len(data) > 262144:
-        raise ValueError("response too large")
     if "text/event-stream" in response.getheader("Content-Type", ""):
-        messages = [json.loads(line[5:].strip()) for line in data.splitlines()
-                    if line.startswith(b"data:")]
+        # A Streamable HTTP response may stay open after the RPC result.
+        # Stop at the matching SSE event rather than waiting for EOF.
+        total, event, messages = 0, [], []
+        while total <= 262144:
+            line = response.readline(262145 - total)
+            total += len(line)
+            if not line:
+                break
+            if line.startswith(b"data:"):
+                event.append(line[5:].lstrip().rstrip(b"\r\n"))
+            elif line in (b"\n", b"\r\n") and event:
+                message = json.loads(b"\n".join(event))
+                if isinstance(message, dict) and message.get("id") == request_id:
+                    messages.append(message)
+                    break
+                event = []
+        if total > 262144:
+            raise ValueError("response too large")
     else:
+        data = response.read(262145)
+        if len(data) > 262144:
+            raise ValueError("response too large")
         messages = [json.loads(data)]
     for message in messages:
         if isinstance(message, dict) and message.get("id") == request_id:
@@ -54,7 +70,6 @@ def discover(endpoint):
     Fixed numeric loopback, no redirects, environment proxies, credentials or
     arbitrary URLs. Servers requiring authentication need a separate adapter.
     """
-    conn = http.client.HTTPConnection("127.0.0.1", endpoint.port, timeout=4)
     headers = {"Content-Type": "application/json",
                "Accept": "application/json, text/event-stream"}
 
@@ -62,49 +77,49 @@ def discover(endpoint):
         payload = {"jsonrpc": "2.0", "method": method, "params": params}
         if ident is not None:
             payload["id"] = ident
-        conn.request("POST", "/mcp", json.dumps(payload), headers)
-        response = conn.getresponse()
-        session = response.getheader("Mcp-Session-Id")
-        if session:
-            if not re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", session):
-                raise ValueError("invalid session")
-            headers["Mcp-Session-Id"] = session
-        if ident is None:
-            response.read(1024)
-            if response.status not in (200, 202, 204):
-                raise ValueError("notification rejected")
-            return {}
-        return _reply(response, ident)
+        conn = http.client.HTTPConnection("127.0.0.1", endpoint.port, timeout=4)
+        try:
+            conn.request("POST", "/mcp", json.dumps(payload), headers)
+            response = conn.getresponse()
+            session = response.getheader("Mcp-Session-Id")
+            if session:
+                if not re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", session):
+                    raise ValueError("invalid session")
+                headers["Mcp-Session-Id"] = session
+            if ident is None:
+                if response.status not in (200, 202, 204):
+                    raise ValueError("notification rejected")
+                return {}
+            return _reply(response, ident)
+        finally:
+            conn.close()
 
-    try:
-        init = post("initialize", {"protocolVersion": "2025-03-26",
+    init = post("initialize", {"protocolVersion": "2025-03-26",
                     "capabilities": {}, "clientInfo": {
                         "name": "MnemeDock", "version": "0.5"}}, 1)
-        version = init.get("protocolVersion")
-        if version not in ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"):
-            raise ValueError("unsupported protocol")
-        headers["MCP-Protocol-Version"] = version
-        post("notifications/initialized", {})
-        names, cursor, seen = [], None, set()
-        for n in range(10):
-            result = post("tools/list", {"cursor": cursor} if cursor else {}, n + 2)
-            tools = result.get("tools")
-            if not isinstance(tools, list) or len(tools) > 100:
-                raise ValueError("invalid tool list")
-            for tool in tools:
-                name = tool.get("name") if isinstance(tool, dict) else None
-                if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", name):
-                    raise ValueError("invalid tool name")
-                names.append(name)
-            cursor = result.get("nextCursor")
-            if not cursor:
-                return dict(status="CONNECTED", protocol=version, tools=sorted(set(names)))
-            if not isinstance(cursor, str) or len(cursor) > 512 or cursor in seen:
-                raise ValueError("invalid cursor")
-            seen.add(cursor)
-        raise ValueError("too many pages")
-    finally:
-        conn.close()
+    version = init.get("protocolVersion")
+    if version not in ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"):
+        raise ValueError("unsupported protocol")
+    headers["MCP-Protocol-Version"] = version
+    post("notifications/initialized", {})
+    names, cursor, seen = [], None, set()
+    for n in range(10):
+        result = post("tools/list", {"cursor": cursor} if cursor else {}, n + 2)
+        tools = result.get("tools")
+        if not isinstance(tools, list) or len(tools) > 100:
+            raise ValueError("invalid tool list")
+        for tool in tools:
+            name = tool.get("name") if isinstance(tool, dict) else None
+            if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", name):
+                raise ValueError("invalid tool name")
+            names.append(name)
+        cursor = result.get("nextCursor")
+        if not cursor:
+            return dict(status="CONNECTED", protocol=version, tools=sorted(set(names)))
+        if not isinstance(cursor, str) or len(cursor) > 512 or cursor in seen:
+            raise ValueError("invalid cursor")
+        seen.add(cursor)
+    raise ValueError("too many pages")
 
 
 def handle(db, obj, admin, readonly):
