@@ -1463,7 +1463,7 @@ async function hostCards(rows, api, readonly) {
    tools.replaceChildren()
    if(!picker){
     const tabs=add(tools,'div','','op-group')
-    for(const [id,name] of [['connections','模型來源'],['executors','執行器'],['plugins','宿主插件']]){
+    for(const [id,name] of [['connections','模型來源'],['executors','執行器'],['plugins','宿主插件'],['ports','擴充介面']]){
      const b=button(tabs,name,()=>{
       if(locked||id===tab)return
       tab=id;query='';offset=0;controls();load()
@@ -1473,6 +1473,7 @@ async function hostCards(rows, api, readonly) {
     }
    }
    if(tab==='plugins'){add(tools,'p','測試只核對本機授權及 Magpie 目錄，不送出對話。','op-meta');return}
+   if(tab==='ports'){add(tools,'p','設定本機 MCP HTTP 介面。探測只讀取工具清單，不執行工具。','op-meta');return}
    if(tab==='executors'){
     add(tools,'p','偵測只核對工具與版本，不執行任務或登入。選擇只影響新草稿。','op-meta')
     button(tools,'重新偵測',()=>load())
@@ -1648,6 +1649,53 @@ async function hostCards(rows, api, readonly) {
    rows.replaceChildren();page.replaceChildren()
    say(action==='probe'?'測試中，請勿重送…':'讀取中…')
    try{
+    if(tab==='ports'){
+     const data=await api('integration_ports',{action:'list'})
+     if(ticket!==epoch||!modal.open)return
+     const admin=data.admin&&!readonly
+     const grid=add(rows,'div','','plugin-grid')
+     if(admin){
+      const form=add(rows,'form','','op-flex')
+      const name=add(form,'input');name.placeholder='介面名稱';name.maxLength=48;name.required=true
+      name.setAttribute('aria-label','介面名稱')
+      const port=add(form,'input');port.type='number';port.min='1024';port.max='65535'
+      port.placeholder='本機 MCP 埠';port.required=true;port.setAttribute('aria-label','本機 MCP 埠')
+      const submit=add(form,'button','新增介面');submit.type='submit'
+      form.onsubmit=async e=>{
+       e.preventDefault()
+       if(!confirm('新增本機 MCP 介面？不會立即連線。'))return
+       await portAction('add',{label:name.value,port:Number(port.value)})
+      }
+     }
+     async function portAction(action,extra){
+      if(locked)return
+      locked=true;content.inert=true
+      try{
+       const res=await api('integration_ports',{action,confirmed:true,...extra})
+       locked=false;content.inert=false
+       await load()
+       if(res.status!=='OK')say(label(res.status)+'，請重新讀取。',true)
+      }catch{say('結果未明，請重新讀取，未自動重送。',true)}
+      finally{locked=false;content.inert=false}
+     }
+     for(const item of data.items||[]){
+      const card=add(grid,'article')
+      add(card,'h2',item.label)
+      add(card,'p','127.0.0.1:'+item.port+'/mcp · '+(item.enabled?'啟用':'停用'),'op-meta')
+      add(card,'p',item.receipt?label(item.receipt.status)+' · '+(item.receipt.tools||[]).join('、'):'尚未探測')
+      const bar=add(card,'div')
+      const act=(action,title)=>button(bar,title,()=>{
+       if(confirm(title+'「'+item.label+'」？'))
+        portAction(action,{id:item.id,revision:item.revision})
+      }).disabled=!admin
+      if(item.enabled)act('probe','探測工具清單')
+      act(item.enabled?'disable':'enable',item.enabled?'停用':'啟用')
+      act('remove','移除')
+     }
+     if(!(data.items||[]).length)add(rows,'p','尚無自訂介面。既有五種宿主設定不受影響。')
+     if(ticket===epoch)say(admin?'':'僅主機管理員可設定介面。')
+     return
+    }
     if(tab==='plugins'){
      const grid=add(rows,'div','','plugin-grid')
      await hostCards(grid,api,readonly)

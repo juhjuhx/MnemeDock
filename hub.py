@@ -51,6 +51,8 @@ def ledger():
         continuity.migrate(db)
         operator_sources.migrate(db)
         operator_probe.migrate(db)
+        import integration_ports
+        integration_ports.migrate(db)
         yield db
 
 
@@ -831,6 +833,13 @@ class UI(BaseHTTPRequestHandler):
                         return self.send_error(403)
             cid=obj.get('conversation')
             readonly=os.getenv('DOCK_READ_ONLY')=='yes'
+            if op=='integration_ports':
+                if not obj.get('host'):
+                    return self.send_error(403)
+                import integration_ports
+                with ledger() as db:
+                    result=integration_ports.handle(db,obj,operator_sources._admin(),readonly)
+                return self.send(pack(result))
             if op=='plugins':
                 if not obj.get('host'):
                     return self.send_error(403)

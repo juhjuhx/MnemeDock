@@ -99,3 +99,7 @@ R09.1 候選 `a8cec0c7ae5ce15e530a37dfacec40ae42011c53` 與合併的 main `6c57b
 - See the commands above to build from source (Python 3.11+, platform SDK prerequisites in [APP.md](docs/APP.md)). Never start another Hub over an existing service.
 - R09.1 verified Magpie routing and a real chat call, along with Paseo 0.23.0 offline ACP diagnostics. Native integration packages and real host loader tests for Paseo, Mirasim (Mira Bot), Orca, Alma and Magpie are **R09-FINAL work in progress**, not released functionality. [Acceptance work order](https://github.com/juhjuhx/MnemeDock/issues/4#issuecomment-8217374729).
 - Keep credentials host-side; don't expose service ports or upload private ledger data. [Security](docs/SECURITY.md) · [release evidence](https://github.com/juhjuhx/MnemeDock/issues/4#issuecomment-8213975766) · [License](LICENSE).
+
+## 擴充與系統邊界
+
+「連線 → 擴充介面」可探測本機 MCP HTTP 工具清單。設定不授予執行權；詳細限制與未來 DHC bridge 規格見 [接口邊界](docs/INTEROP-BOUNDARIES.md)。
