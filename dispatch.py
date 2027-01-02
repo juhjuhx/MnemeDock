@@ -123,6 +123,34 @@ def decide(db,key,ticket,code):
     return 'APPROVED'
 
 
+def host_approve(db,key,spec):
+    """Record a Hub-admin-confirmed approval in the existing one-job gate.
+
+    The caller must already hold BEGIN IMMEDIATE and enforce the authenticated
+    Hub-admin confirmation. This keeps adapter approval in the existing gate
+    table while binding it to a canonical, immutable execution spec.
+    """
+    if not db.in_transaction:
+        raise RuntimeError('host approval requires an active transaction')
+    row=db.execute('SELECT state FROM jobs WHERE id=?',(key,)).fetchone()
+    if not row or row[0]!='REQUESTED' or not intact(db,key):
+        raise ValueError('Request withdrawn')
+    encoded=json.dumps(spec,ensure_ascii=False,sort_keys=True,separators=(',',':'))
+    now=int(time.time())
+    active=db.execute("SELECT job,ticket,spec,phase FROM gates WHERE expires>? AND phase IN ('WAITING','APPROVED')",
+                      (now,)).fetchone()
+    if active:
+        if active[0]==key and active[3]=='APPROVED' and active[2]==encoded:
+            return active[1]
+        raise ValueError('A different confirmation is active')
+    ticket=secrets.token_hex(16)
+    db.execute("INSERT OR REPLACE INTO gates VALUES(?,?,?,?,?,0,'APPROVED')",
+               (key,ticket,encoded,'',now+300))
+    record(db,key,'WAITING')
+    record(db,key,'APPROVED')
+    return ticket
+
+
 def stop(db,key):
     if db.execute("UPDATE gates SET phase='CANCELLED' WHERE job=? AND phase IN ('WAITING','APPROVED')",(key,)).rowcount:
         record(db,key,'CANCELLED')

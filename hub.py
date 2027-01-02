@@ -21,6 +21,7 @@ import policy
 import dispatch
 import continuity
 import operator_sources, operator_probe, operator_skills
+import dhc_bridge
 import inbox
 import portal
 import lab
@@ -53,6 +54,7 @@ def ledger():
         operator_probe.migrate(db)
         import integration_ports
         integration_ports.migrate(db)
+        dhc_bridge.migrate(db)
         yield db
 
 
@@ -273,6 +275,8 @@ def command(model,prompt):
 def launch(key, direct=False, queued=False, armed=False, share_patch=False):
     with ledger() as db:
         row = db.execute('SELECT payload,state FROM jobs WHERE id=?',(key,)).fetchone()
+        if dhc_bridge.is_bound(db,key):
+            raise ValueError('This MnemeDock job is assigned to DHC Bridge. Use its approved host action.')
     if not row:
         raise ValueError('Unknown job')
     job = json.loads(row[0])
@@ -839,6 +843,16 @@ class UI(BaseHTTPRequestHandler):
                 import integration_ports
                 with ledger() as db:
                     result=integration_ports.handle(db,obj,operator_sources._admin(),readonly)
+                return self.send(pack(result))
+            if op=='dhc_bridge':
+                if not obj.get('host'):
+                    return self.send_error(403)
+                with ledger() as db:
+                    result=dhc_bridge.handle(
+                        db, obj,
+                        admin=operator_sources._admin() and os.getenv('DOCK_OPERATOR_ADMIN')=='yes',
+                        readonly=readonly,
+                    )
                 return self.send(pack(result))
             if op=='plugins':
                 if not obj.get('host'):
