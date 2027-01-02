@@ -262,6 +262,101 @@ class DHCBridgeTests(unittest.TestCase):
         self.assertTrue(second["reused"])
         self.assertEqual(sum(c[0] == "cancel" for c in self.fake.calls), 1)
 
+    def _interleave(self, slow_method, *actions):
+        """Finish other requests on a second connection before returning the reply."""
+        path = os.path.join(self.temp.name, "race.sqlite")
+        primary = sqlite3.connect(path, timeout=0)
+        primary.row_factory = sqlite3.Row
+        self.db.backup(primary)
+        self.db.close()
+        self.db = primary
+        original = getattr(self.fake, slow_method)
+
+        def delayed(*args):
+            reply = original(*args)
+            setattr(self.fake, slow_method, original)
+            self.assertFalse(primary.in_transaction)
+            peer = sqlite3.connect(path, timeout=0)
+            peer.row_factory = sqlite3.Row
+            try:
+                for action, expected in actions:
+                    with peer:
+                        result = dhc_bridge.handle(
+                            peer, dict(action=action, job_id=self.job_id, confirmed=True),
+                            admin=True, client=self.fake,
+                        )
+                        self.assertEqual(result["status"], expected)
+            finally:
+                peer.close()
+            return reply
+
+        setattr(self.fake, slow_method, delayed)
+        return path
+
+    def test_draft_poll_preserves_local_request(self):
+        self.enable()
+        self.draft()
+        self.request()
+        self.fake.next_status = "DRAFT"
+        result = self.call("status_job", job_id=self.job_id)
+        self.assertEqual(result["job"]["mneme_state"], "REQUESTED")
+        self.assertEqual(self.call("dispatch", job_id=self.job_id, confirmed=True)["status"], "ACCEPTED")
+
+    def test_slow_poll_cannot_erase_cancel_even_after_reopen(self):
+        self.enable()
+        self.draft()
+        self.request()
+        self.call("dispatch", job_id=self.job_id, confirmed=True)
+        path = self._interleave("status", ("cancel", "CANCELLED"))
+        result = self.call("status_job", job_id=self.job_id)
+        self.assertEqual(result["status"], "CANCELLED")
+        self.db.close()
+        self.db = sqlite3.connect(path)
+        self.db.row_factory = sqlite3.Row
+        self.assertEqual(self.call("status_job", job_id=self.job_id)["status"], "CANCELLED")
+        self.assertTrue(self.call("cancel", job_id=self.job_id, confirmed=True)["reused"])
+        self.assertEqual(sum(c[0] == "cancel" for c in self.fake.calls), 1)
+
+    def test_slow_draft_poll_cannot_erase_dispatch(self):
+        self.enable()
+        self.draft()
+        self.request()
+        self.fake.next_status = "DRAFT"
+        self._interleave("status", ("dispatch", "ACCEPTED"))
+        self.assertEqual(self.call("status_job", job_id=self.job_id)["status"], "ACCEPTED")
+        self.assertTrue(self.call("dispatch", job_id=self.job_id, confirmed=True)["reused"])
+        self.assertEqual(sum(c[0] == "dispatch" for c in self.fake.calls), 1)
+
+    def test_late_dispatch_ack_preserves_cancel(self):
+        self.enable()
+        self.draft()
+        self.request()
+        self._interleave("dispatch", ("cancel", "CANCELLED"))
+        result = self.call("dispatch", job_id=self.job_id, confirmed=True)
+        self.assertEqual(result["status"], "CANCELLED")
+        self.assertTrue(self.call("cancel", job_id=self.job_id, confirmed=True)["reused"])
+
+    def test_late_poll_preserves_receipt(self):
+        self.enable()
+        self.draft()
+        self.request()
+        self.call("dispatch", job_id=self.job_id, confirmed=True)
+        self.fake.next_status = "COMPLETED"
+        self._interleave("status", ("status_job", "COMPLETED"), ("receipt", "COMPLETED"))
+        result = self.call("status_job", job_id=self.job_id)
+        self.assertIsNotNone(result["job"]["receipt"])
+        self.assertTrue(self.call("receipt", job_id=self.job_id)["reused"])
+        self.assertEqual(sum(c[0] == "receipt" for c in self.fake.calls), 1)
+
+    def test_disable_during_preflight_prevents_dispatch(self):
+        self.enable()
+        self.draft()
+        self.request()
+        self._interleave("capabilities", ("disable", "OK"))
+        result = self.call("dispatch", job_id=self.job_id, confirmed=True)
+        self.assertEqual(result["status"], "DISABLED")
+        self.assertFalse(any(c[0] == "dispatch" for c in self.fake.calls))
+
     def test_unprivileged_write_is_rejected(self):
         result = dhc_bridge.handle(
             self.db, {"action": "enable", "confirmed": True},

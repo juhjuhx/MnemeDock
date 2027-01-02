@@ -268,25 +268,54 @@ def _save_receipt(db, job_id, mapping, result, state):
     mapping.update(dhc_state=state, receipt=receipt, phase=state)
 
 
-def _safe_status_update(db, job_id, mapping, response):
-    state = response["state"]
-    mapping["dhc_state"] = state
-    mapping["phase"] = state
-    row = db.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()
-    current = row[0] if row else "UNKNOWN_EXTERNAL_STATE"
-    terminal = {"COMPLETED", "FAILED", "CANCELLED"}
-    if current in terminal:
-        return
-    if state in ("ACCEPTED", "RUNNING"):
-        db.execute("UPDATE jobs SET state='RUNNING' WHERE id=? AND receipt IS NOT NULL", (job_id,))
-    elif state == "UNKNOWN":
-        db.execute("UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE' WHERE id=?", (job_id,))
-    elif state == "DRAFT" and not mapping.get("dispatch_attempted"):
-        db.execute("UPDATE jobs SET state='DRAFT' WHERE id=? AND receipt IS NULL", (job_id,))
-    elif state in terminal:
-        # A terminal DHC state is shown in the bridge panel. MnemeDock stores
-        # the terminal job state only after its bounded receipt is read back.
-        db.execute("UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE' WHERE id=?", (job_id,))
+_TERMINAL = {"COMPLETED", "FAILED", "CANCELLED"}
+
+
+def _finish(db, action, snapshot, response, error=None, intent=None):
+    """Apply replies only to the mapping observed before the network call."""
+    job_id = snapshot["mneme_job_id"]
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        job = _get_job(db, job_id)
+        mapping = _read_job_link(db, job_id)
+        if not mapping:
+            return {"status": "MISSING", "error_code": "NOT_CONFIGURED"}
+        current = mapping.get("dhc_state", mapping["phase"])
+        if (mapping != snapshot or job["state"] in _TERMINAL
+                or (current in _TERMINAL and action != "receipt")):
+            return {"status": current, "job": _public_job(db, mapping), "reused": True}
+        if error and action in ("status_job", "receipt"):
+            return {"status": "UNKNOWN", "error_code": error, "job": _public_job(db, mapping)}
+        state = "UNKNOWN" if error else response["state"]
+        if action == "receipt":
+            if state != current:
+                return {"status": "UNKNOWN", "error_code": "CONTRACT_MISMATCH", "job": _public_job(db, mapping)}
+            _save_receipt(db, job_id, mapping, response, state)
+            dispatch.record(db, job_id, state)
+        elif action == "draft":
+            if not error:
+                mapping["dhc_job_id"] = response["dhc_job_id"]
+        elif action == "dispatch":
+            if not error:
+                db.execute(
+                    "UPDATE jobs SET state='RUNNING',receipt=? WHERE id=? AND state='UNKNOWN_EXTERNAL_STATE'",
+                    (json.dumps({**intent, "stage": "ACCEPTED", "state": state}, sort_keys=True), job_id),
+                )
+                dispatch.record(db, job_id, "RUNNING")
+        elif state == "DRAFT":
+            # A remote draft cannot withdraw a local request or undo an attempt.
+            if mapping.get("dispatch_attempted") or mapping.get("cancel_attempted"):
+                return {"status": current, "job": _public_job(db, mapping), "reused": True}
+        elif state in ("ACCEPTED", "RUNNING"):
+            if current == "RUNNING" and state == "ACCEPTED":
+                state = current
+            db.execute("UPDATE jobs SET state='RUNNING' WHERE id=? AND receipt IS NOT NULL", (job_id,))
+        elif state in _TERMINAL or mapping.get("dispatch_attempted") or mapping.get("cancel_attempted"):
+            # Terminal MnemeDock state requires the bounded DHC receipt.
+            db.execute("UPDATE jobs SET state='UNKNOWN_EXTERNAL_STATE' WHERE id=?", (job_id,))
+        mapping.update(phase=state, dhc_state=state, error_code=error)
+        _write(db, _job_key(job_id), mapping)
+        return {"status": state, "error_code": error, "job": _public_job(db, mapping), "reused": False}
 
 
 def handle(db, obj, *, admin=False, readonly=False, client=None):
@@ -368,6 +397,12 @@ def handle(db, obj, *, admin=False, readonly=False, client=None):
             "cancel_attempted": False,
         }
         db.execute("BEGIN IMMEDIATE")
+        if not _ensure_enabled(db):
+            db.rollback()
+            return {"status": "DISABLED", "error_code": "FORBIDDEN"}
+        if _get_job(db, job_id) != job:
+            db.rollback()
+            return {"status": "STALE", "error_code": "CONFLICT"}
         race = _read_job_link(db, job_id)
         if race:
             db.rollback()
@@ -377,18 +412,8 @@ def handle(db, obj, *, admin=False, readonly=False, client=None):
         try:
             response = client.draft(operation_id, mapping["correlation_id"], goal)
         except DHCClientError as exc:
-            mapping.update(phase="UNKNOWN", dhc_state="UNKNOWN", error_code=_error_code(exc))
-        else:
-            mapping.update(dhc_job_id=response["dhc_job_id"], phase="DRAFT", dhc_state="DRAFT")
-        db.execute("BEGIN IMMEDIATE")
-        _write(db, _job_key(job_id), mapping)
-        db.commit()
-        return {
-            "status": mapping["phase"],
-            "error_code": mapping.get("error_code"),
-            "job": _public_job(db, mapping),
-            "reused": False,
-        }
+            return _finish(db, action, mapping, None, _error_code(exc))
+        return _finish(db, action, mapping, response)
 
     job_id = obj.get("mneme_job_id") or obj.get("job_id")
     job = _get_job(db, job_id)
@@ -415,10 +440,12 @@ def handle(db, obj, *, admin=False, readonly=False, client=None):
                 pass
             return {"status": "HEALTH_ONLY" if health else "UNAVAILABLE", "error_code": _error_code(exc), "job": _public_job(db, mapping)}
         db.execute("BEGIN IMMEDIATE")
+        if not _ensure_enabled(db):
+            db.rollback()
+            return {"status": "DISABLED", "error_code": "FORBIDDEN"}
         current = _get_job(db, job_id)
         current_map = _read_job_link(db, job_id)
-        if (not current_map or current_map.get("dispatch_attempted")
-                or current_map.get("operation_id") != mapping["operation_id"]):
+        if current_map != mapping or current_map.get("cancel_attempted"):
             db.rollback()
             return {"status": "STALE", "error_code": "CONFLICT", "job": _public_job(db, current_map or mapping)}
         if not _approval_ref(db, current, current_map):
@@ -465,19 +492,8 @@ def handle(db, obj, *, admin=False, readonly=False, client=None):
             )
             _require_same_dhc_job(current_map, response)
         except DHCClientError as exc:
-            current_map.update(phase="UNKNOWN", dhc_state="UNKNOWN", error_code=_error_code(exc))
-        else:
-            current_map.update(phase=response["state"], dhc_state=response["state"], error_code=None)
-            db.execute(
-                "UPDATE jobs SET state='RUNNING',receipt=? WHERE id=? AND state='UNKNOWN_EXTERNAL_STATE'",
-                (json.dumps({**intent, "stage": "ACCEPTED", "state": response["state"]}, sort_keys=True), job_id),
-            )
-            dispatch.record(db, job_id, "RUNNING")
-        if not db.in_transaction:
-            db.execute("BEGIN IMMEDIATE")
-        _write(db, _job_key(job_id), current_map)
-        db.commit()
-        return {"status": current_map["phase"], "error_code": current_map.get("error_code"), "job": _public_job(db, current_map), "reused": False}
+            return _finish(db, action, current_map, None, _error_code(exc))
+        return _finish(db, action, current_map, response, intent=intent)
 
     if not mapping.get("dhc_job_id"):
         return {"status": "UNKNOWN", "error_code": mapping.get("error_code", "UNAVAILABLE"), "job": _public_job(db, mapping)}
@@ -489,10 +505,8 @@ def handle(db, obj, *, admin=False, readonly=False, client=None):
             response = client.status(mapping["operation_id"], mapping["correlation_id"], mapping["dhc_job_id"])
             _require_same_dhc_job(mapping, response)
         except DHCClientError as exc:
-            return {"status": "UNKNOWN", "error_code": _error_code(exc), "job": _public_job(db, mapping)}
-        _safe_status_update(db, job_id, mapping, response)
-        _write(db, _job_key(job_id), mapping)
-        return {"status": response["state"], "job": _public_job(db, mapping), "reused": False}
+            return _finish(db, action, mapping, None, _error_code(exc))
+        return _finish(db, action, mapping, response)
 
     if action == "receipt":
         if mapping.get("receipt") is not None:
@@ -505,11 +519,8 @@ def handle(db, obj, *, admin=False, readonly=False, client=None):
             response = client.receipt(mapping["operation_id"], mapping["correlation_id"], mapping["dhc_job_id"])
             _require_same_dhc_job(mapping, response)
         except DHCClientError as exc:
-            return {"status": "UNKNOWN", "error_code": _error_code(exc), "job": _public_job(db, mapping)}
-        _save_receipt(db, job_id, mapping, response, response["state"])
-        _write(db, _job_key(job_id), mapping)
-        dispatch.record(db, job_id, response["state"])
-        return {"status": response["state"], "job": _public_job(db, mapping), "reused": False}
+            return _finish(db, action, mapping, None, _error_code(exc))
+        return _finish(db, action, mapping, response)
 
     if action == "cancel":
         db.execute("BEGIN IMMEDIATE")
@@ -517,9 +528,15 @@ def handle(db, obj, *, admin=False, readonly=False, client=None):
         if not current_map:
             db.rollback()
             return {"status": "MISSING", "error_code": "NOT_CONFIGURED"}
-        if current_map.get("cancel_attempted") or current_map.get("dhc_state") in ("COMPLETED", "FAILED", "CANCELLED"):
+        if not _ensure_enabled(db):
+            db.rollback()
+            return {"status": "DISABLED", "error_code": "FORBIDDEN"}
+        if current_map.get("cancel_attempted") or current_map.get("dhc_state") in _TERMINAL:
             db.rollback()
             return {"status": current_map.get("dhc_state", "UNKNOWN"), "job": _public_job(db, current_map), "reused": True}
+        if current_map != mapping or _get_job(db, job_id) != job:
+            db.rollback()
+            return {"status": "STALE", "error_code": "CONFLICT", "job": _public_job(db, current_map)}
         mapping = current_map
         mapping["cancel_attempted"] = True
         mapping["phase"] = "UNKNOWN"
@@ -530,12 +547,8 @@ def handle(db, obj, *, admin=False, readonly=False, client=None):
             response = client.cancel(mapping["operation_id"], mapping["correlation_id"], mapping["dhc_job_id"])
             _require_same_dhc_job(mapping, response)
         except DHCClientError as exc:
-            mapping["error_code"] = _error_code(exc)
-        else:
-            mapping.update(phase=response["state"], dhc_state=response["state"], error_code=None)
-            _safe_status_update(db, job_id, mapping, response)
-        _write(db, _job_key(job_id), mapping)
-        return {"status": mapping.get("dhc_state", "UNKNOWN"), "error_code": mapping.get("error_code"), "job": _public_job(db, mapping), "reused": False}
+            return _finish(db, action, mapping, None, _error_code(exc))
+        return _finish(db, action, mapping, response)
 
     return {"status": "INVALID", "error_code": "INVALID"}
 
