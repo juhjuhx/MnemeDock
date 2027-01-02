@@ -72,7 +72,13 @@ def _job_key(job_id):
 def _get_job(db, job_id):
     if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
         raise ValueError("invalid MnemeDock job id")
-    row = db.execute("SELECT id,payload,state,receipt FROM jobs WHERE id=?", (job_id,)).fetchone()
+    # Read state and request generation atomically, even if a withdrawal and
+    # a fresh request leave exactly the same state after a network probe.
+    row = db.execute("""
+        SELECT id,payload,state,receipt,
+               (SELECT MAX(seq) FROM timeline WHERE job=jobs.id AND phase IN ('REQUESTED','WITHDRAWN'))
+        FROM jobs WHERE id=?
+    """, (job_id,)).fetchone()
     if not row or not dispatch.intact(db, job_id):
         raise ValueError("unknown or changed MnemeDock job")
     try:
@@ -81,7 +87,7 @@ def _get_job(db, job_id):
         raise ValueError("invalid MnemeDock job payload") from None
     if not isinstance(payload, dict):
         raise ValueError("invalid MnemeDock job payload")
-    return dict(id=row[0], payload=payload, state=row[2], receipt=row[3])
+    return dict(id=row[0], payload=payload, state=row[2], receipt=row[3], request_seq=row[4])
 
 
 def _read_job_link(db, job_id):
@@ -429,6 +435,8 @@ def handle(db, obj, *, admin=False, readonly=False, client=None):
             return {"status": mapping.get("dhc_state", "UNKNOWN"), "job": _public_job(db, mapping), "reused": True}
         if mapping.get("phase") != "DRAFT" or not mapping.get("dhc_job_id"):
             return {"status": "STALE", "error_code": "CONFLICT", "job": _public_job(db, mapping)}
+        if job["state"] != "REQUESTED" or job["receipt"] is not None:
+            return {"status": "APPROVAL_REQUIRED", "error_code": "FORBIDDEN", "job": _public_job(db, mapping)}
         try:
             _live_capabilities(client)
         except DHCClientError as exc:
@@ -445,7 +453,7 @@ def handle(db, obj, *, admin=False, readonly=False, client=None):
             return {"status": "DISABLED", "error_code": "FORBIDDEN"}
         current = _get_job(db, job_id)
         current_map = _read_job_link(db, job_id)
-        if current_map != mapping or current_map.get("cancel_attempted"):
+        if current != job or current_map != mapping or current_map.get("cancel_attempted"):
             db.rollback()
             return {"status": "STALE", "error_code": "CONFLICT", "job": _public_job(db, current_map or mapping)}
         if not _approval_ref(db, current, current_map):

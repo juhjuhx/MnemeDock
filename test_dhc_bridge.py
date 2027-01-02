@@ -188,6 +188,43 @@ class DHCBridgeTests(unittest.TestCase):
         self.assertEqual(result["status"], "CONFIRMATION_REQUIRED")
         self.assertEqual(sum(c[0] == "dispatch" for c in self.fake.calls), 0)
 
+    def test_confirmation_before_request_is_rejected(self):
+        self.enable()
+        self.draft()
+        probe = self.fake.capabilities
+
+        def late_request():
+            self.request()
+            return probe()
+
+        self.fake.capabilities = late_request
+        result = self.call("dispatch", job_id=self.job_id, confirmed=True)
+        self.assertEqual(result["status"], "APPROVAL_REQUIRED")
+        self.assertEqual(self.db.execute("SELECT count(*) FROM gates").fetchone()[0], 0)
+        self.assertFalse(any(c[0] == "dispatch" for c in self.fake.calls))
+
+    def test_confirmation_cannot_cross_withdraw_and_request(self):
+        self.enable()
+        self.draft()
+        self.request()
+        probe = self.fake.capabilities
+
+        def replace_request():
+            for state, phase in (("DRAFT", "WITHDRAWN"), ("REQUESTED", "REQUESTED")):
+                self.db.execute("UPDATE jobs SET state=? WHERE id=?", (state, self.job_id))
+                self.db.execute("INSERT INTO timeline(job,phase) VALUES(?,?)", (self.job_id, phase))
+                self.db.commit()
+            return probe()
+
+        self.fake.capabilities = replace_request
+        result = self.call("dispatch", job_id=self.job_id, confirmed=True)
+        self.assertEqual(result["status"], "STALE")
+        self.assertEqual(self.db.execute("SELECT count(*) FROM gates").fetchone()[0], 0)
+        self.assertFalse(any(c[0] == "dispatch" for c in self.fake.calls))
+        self.fake.capabilities = probe
+        self.call("dispatch", job_id=self.job_id, confirmed=True)
+        self.assertEqual(sum(c[0] == "dispatch" for c in self.fake.calls), 1)
+
     def test_unrelated_approval_gate_cannot_authorize_dhc(self):
         self.enable()
         draft = self.draft()
