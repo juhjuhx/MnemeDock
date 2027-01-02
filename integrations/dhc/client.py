@@ -422,7 +422,7 @@ class DHCClient:
         if self.dhc_data_dir is None:
             raise DHCConfigError("dhc_data_dir is required (owner.token source)")
         token = _read_owner_token(self.dhc_data_dir)
-        url = "%s/%s/%s" % (self.base_url, self.prefix, method)
+        url = f"{self.base_url}{self.prefix}/{method}"
         host_header = "%s:%d" % (self.host, self.port)
         body = json.dumps(payload).encode("utf-8")
         request = urllib.request.Request(url, data=body, method="POST")

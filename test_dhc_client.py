@@ -75,6 +75,8 @@ class CountingHandler(http.server.BaseHTTPRequestHandler):
         raw_body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         server.requests.append(
             {
+                # BaseHTTPRequestHandler collapses leading // in self.path.
+                "target": self.requestline.split()[1],
                 "path": self.path,
                 "host": self.headers.get("Host"),
                 "origin": self.headers.get("Origin"),
@@ -218,13 +220,11 @@ class DHCClientBasicTests(FakeDHCTestBase):
         )
         self.assertEqual(client.cancel(op, corr, "job-2")["state"], "CANCELLED")
         self.assertEqual(self.server.request_count(), 6)
-        for req in self.server.requests:
-            if req["path"] == "/api/v1/health":
-                continue
-            method = req["path"].rsplit("/", 1)[-1]
-            self.assertEqual(
-                req["path"], "/api/v1/integrations/mnemedock/v1/" + method
-            )
+        methods = ("capabilities", "draft", "dispatch", "status", "receipt", "cancel")
+        for req, method in zip(self.server.requests, methods, strict=True):
+            expected = "/api/v1/integrations/mnemedock/v1/" + method
+            self.assertEqual(req["target"], expected)
+            self.assertEqual(req["path"], expected)
             self.assertEqual(req["host"], "127.0.0.1:%d" % self.server.port)
             self.assertEqual(
                 req["origin"], "http://127.0.0.1:%d" % self.server.port
